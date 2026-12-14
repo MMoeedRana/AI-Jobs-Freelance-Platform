@@ -1,0 +1,78 @@
+# Local development stack. Production uses Neon (Postgres) + managed Redis instead of these containers.
+name: nuvra
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: nuvra
+      POSTGRES_PASSWORD: nuvra
+      POSTGRES_DB: nuvra
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nuvra -d nuvra"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: ./apps/api
+    command: alembic upgrade head
+    env_file: ./apps/api/.env
+    environment:
+      DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: ./apps/api
+    env_file: ./apps/api/.env
+    environment:
+      DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
+      REDIS_URL: redis://redis:6379/0
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: ./apps/api
+    command: celery -A app.worker.celery_app worker -Q default,ai --loglevel=INFO
+    env_file: ./apps/api/.env
+    environment:
+      DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  web:
+    build:
+      context: ./apps/web
+      args: { API_ORIGIN: http://api:8000 }
+    environment:
+      API_ORIGIN: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    profiles: ["tools"] # start with: docker compose --profile tools up pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@nuvra.local
+      PGADMIN_DEFAULT_PASSWORD: change-me
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports: ["5050:80"]
+    volumes: [./infra/pgadmin/servers.json:/pgadmin4/servers.json:ro]
+    depends_on: [db]
+
+volumes:
+  pgdata:
