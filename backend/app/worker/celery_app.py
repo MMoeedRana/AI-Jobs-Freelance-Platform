@@ -1,6 +1,7 @@
 """Celery app (Redis broker + result backend).
 
 Run:  celery -A app.worker.celery_app worker --loglevel=INFO
+      celery -A app.worker.celery_app beat --loglevel=INFO   (schedules ingestion)
 """
 
 from __future__ import annotations
@@ -29,6 +30,12 @@ celery_app.conf.update(
         "ai.*": {"queue": "ai"},
         "system.*": {"queue": "default"},
         "documents.*": {"queue": "default"},
+        "ingestion.*": {"queue": "default"},
+        "ml.*": {"queue": "default"},
+    },
+    # Run with: celery -A app.worker.celery_app beat
+    beat_schedule={
+        "ingestion-due-sources": {"task": "ingestion.schedule_due", "schedule": 15 * 60},
     },
     task_default_queue="default",
 )

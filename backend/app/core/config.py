@@ -131,6 +131,12 @@ class Settings(BaseSettings):
     clamav_host: str | None = None  # clamd over TCP; when unset only structural checks run
     clamav_port: int = 3310
 
+    # Background work for ingestion and model training: "celery" (worker) or "inline" (tests,
+    # local dev without a worker — runs in the API process after the response).
+    task_dispatch: Literal["celery", "inline"] = "celery"
+    # Identifies the platform's fetcher to sources (no personal data). Set a contact URL in prod.
+    ingestion_user_agent: str = "NuvraJobsBot/0.1"
+
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:
         if self.environment in {"staging", "production"}:

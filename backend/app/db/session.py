@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
@@ -50,3 +52,15 @@ async def dispose_engine() -> None:
     if _engine is not None:
         await _engine.dispose()
     _engine, _sessionmaker = None, None
+
+
+@asynccontextmanager
+async def standalone_session() -> AsyncIterator[AsyncSession]:
+    """A session on a throwaway engine, for Celery tasks (each runs in a fresh event loop)."""
+    url, connect_args = get_settings().async_database
+    engine = create_async_engine(url, connect_args=connect_args, poolclass=NullPool)
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            yield session
+    finally:
+        await engine.dispose()

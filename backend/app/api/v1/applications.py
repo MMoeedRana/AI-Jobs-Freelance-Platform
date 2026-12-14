@@ -25,6 +25,7 @@ from app.models import (
     JobStatus,
     OrganizationMember,
     OrgRole,
+    RecommendationEvent,
     RecruiterNote,
     User,
 )
@@ -260,6 +261,8 @@ async def apply(
         ip=ctx.ip,
         job_id=str(job.id),
     )
+    # Implicit feedback for the job-fit model (no score: it may not have been recommended).
+    db.add(RecommendationEvent(user_id=user.id, item_kind="job", item_id=job.id, action="apply"))
     await db.commit()
     await db.refresh(app)
     return await _detail(db, app, org_view=False)

@@ -20,6 +20,7 @@ from app.models import (
     JobSkill,
     JobStatus,
     PayPeriod,
+    RecommendationEvent,
     SavedJob,
     Seniority,
     Skill,
@@ -142,6 +143,9 @@ async def _serialize(
     return out
 
 
+serialize_jobs = _serialize
+
+
 async def _manage_orgs(db, viewer: User | None) -> set[uuid.UUID]:
     return set() if viewer is None else await member_org_ids(db, viewer.id)
 
@@ -255,6 +259,11 @@ async def save_job(job_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Re
         raise NotFound("Job not found.")
     if not await db.get(SavedJob, (principal.user.id, job_id)):
         db.add(SavedJob(user_id=principal.user.id, job_id=job_id))
+        db.add(
+            RecommendationEvent(
+                user_id=principal.user.id, item_kind="job", item_id=job_id, action="save"
+            )
+        )
         await db.commit()
     return Response(status_code=204)
 

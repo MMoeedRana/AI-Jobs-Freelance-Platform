@@ -29,10 +29,17 @@ dependencies = [
   "opencv-python-headless>=4.12",
   "pytesseract>=0.3.13",
   "boto3>=1.40",
+  # Phase 3 — data, ML and ingestion
+  "scikit-learn>=1.10",
+  "pandas>=2.3",
+  "joblib>=1.5",
+  "beautifulsoup4>=4.13",
 ]
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=1.0", "ruff>=0.14"]
+# Offline EDA charts only (not needed by the API image)
+eda = ["matplotlib>=3.10", "seaborn>=0.13"]
 
 [tool.ruff]
 line-length = 100

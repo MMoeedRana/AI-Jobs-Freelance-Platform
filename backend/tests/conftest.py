@@ -15,6 +15,7 @@ for key in ("GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CLAMAV_HOS
 import tempfile  # noqa: E402
 
 os.environ["DOCUMENT_PROCESSING"] = "inline"
+os.environ["TASK_DISPATCH"] = "inline"
 os.environ["STORAGE_BACKEND"] = "local"
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="nuvra-test-storage-")
 

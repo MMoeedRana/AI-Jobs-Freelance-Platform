@@ -37,6 +37,15 @@ from app.models.identity import (
     UserConsent,
     UserSession,
 )
+from app.models.ingestion import (
+    ExternalJob,
+    ExternalJobSkill,
+    ExternalJobStatus,
+    IngestionRun,
+    IngestionSource,
+    RunStatus,
+    SourceStatus,
+)
 from app.models.knowledge import EMBEDDING_DIM, KnowledgeChunk, KnowledgeDocument
 from app.models.marketplace import (
     EmploymentType,
@@ -46,6 +55,7 @@ from app.models.marketplace import (
     SavedJob,
     Seniority,
 )
+from app.models.ml import ModelStatus, ModelVersion, RecommendationEvent
 from app.models.organization import (
     Organization,
     OrganizationKind,
@@ -75,6 +85,16 @@ from app.models.recruitment import (
 from app.models.trust import Report, ReportReason, ReportStatus, ReportTarget
 
 __all__ = [
+    "ExternalJob",
+    "ExternalJobSkill",
+    "ExternalJobStatus",
+    "IngestionRun",
+    "IngestionSource",
+    "RunStatus",
+    "SourceStatus",
+    "ModelStatus",
+    "ModelVersion",
+    "RecommendationEvent",
     "ScanStatus",
     "ParsedResumeSection",
     "JobRunStatus",

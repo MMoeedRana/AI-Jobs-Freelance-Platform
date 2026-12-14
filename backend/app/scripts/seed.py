@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.security import utcnow
 from app.db.session import dispose_engine, get_sessionmaker
+from app.ingestion.catalog import sync_catalog
 from app.models import (
     BudgetType,
     EmploymentType,
@@ -344,6 +345,8 @@ async def main(demo: bool) -> None:
     async with get_sessionmaker()() as db:
         added = await seed_skills(db)
         print(f"Skills taxonomy ready ({added} new, {len(SKILLS)} total defined).")
+        new_sources = await sync_catalog(db)
+        print(f"Ingestion catalogue ready ({new_sources} new sources, all pending review).")
         if demo:
             await seed_demo(db)
         await db.commit()
