@@ -56,6 +56,17 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
+  beat:
+    build: ./backend
+    command: celery -A app.worker.celery_app beat --loglevel=INFO
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
   web:
     build:
       context: ./frontend

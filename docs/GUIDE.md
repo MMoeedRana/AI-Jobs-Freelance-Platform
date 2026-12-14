@@ -156,6 +156,71 @@ testable and work without AI. Phase 4 can add a model-based check on top.
 Rules give a transparent baseline that works without any AI provider. The Phase 4 Resume
 Intelligence Agent builds on these same records.
 
+### ADR 0008: Job ingestion only from catalogued sources, after a human terms review
+**Status:** Accepted (Phase 3)
+
+**Decision:**
+- **Fixed catalogue.** Sources are defined in code (`app/ingestion/catalog.py`): Remotive's
+  and Arbeitnow's public APIs, plus a demo feed that makes no requests. Admins cannot enter URLs,
+  so there is no SSRF surface. `sync_catalog` never changes a source's approval.
+- **Approval.** Every source starts as `pending_review`. An admin must tick "I've read this
+  source's current terms" to approve it. The approval is audited with who approved it and when.
+- **Polite client.**
+  - Honours `robots.txt` (RFC 9309) and spaces requests per source.
+  - Retries 429/5xx up to three times, honouring `Retry-After` up to 60 s.
+  - HTTPS only, no redirects, 8 MB cap per response.
+  - On 401/403 or a robots refusal, the source is paused with a reason.
+- **Per-item pipeline.** HTML is stripped (BeautifulSoup), then the item is normalised and passed
+  through the same quality gate as native listings. Skills are tagged from the taxonomy.
+  Items are matched on (source, external id) with a content hash: unchanged items are not
+  rewritten, and cross-source duplicates (same company, similar title) are linked rather than
+  shown twice. Unseen items expire.
+- **Observability.** Each run stores counts (fetched, created, updated, unchanged, duplicates,
+  rejected, invalid, expired, requests, bytes), up to 200 events, its duration and its error code.
+  Runs are claimed atomically, so two workers never run the same import.
+- **Attribution.** Partner listings show the source and link to the original. Demo listings are
+  labelled and have no apply link.
+
+**Why:** Blueprint §8 asks for ingestion that is permitted by source terms, compliant and
+observable. Scraping pages whose terms forbid it is out of scope.
+
+### ADR 0009: Job-fit model — interpretable scikit-learn baseline, versioned, with a rule fallback
+**Status:** Accepted (Phase 3)
+
+**Decision:**
+- **Features.** Nine job-relevant features:
+  - required and nice-to-have skill coverage, and skill level
+  - TF-IDF cosine similarity between profile and listing
+  - under-experience and over-experience
+  - workplace, location and pay fit
+
+  No name, age, gender, photo, nationality or school is used. `missing_required` was dropped
+  because it is collinear with coverage.
+- **Model.** StandardScaler + LogisticRegression. Each feature's contribution (`coef × z`) is
+  exact, so "Why this?" shows what the model actually used.
+- **Evaluation.**
+  - Split by person, 60/20/20.
+  - Regularisation is chosen on validation, and only among weights that point the expected way.
+    The threshold is chosen on validation too, the model is refit on train+val, and the test
+    split is evaluated once.
+  - Metrics: ROC-AUC, AP, Brier, calibration, P/R/NDCG@5, and results by seniority, workplace
+    and job family.
+  - Baselines: random, skills only, text only, gradient boosting.
+- **Data.** Until real feedback exists, training data is synthetic (`app/ml/synthetic.py`) and
+  labelled as such in the model card, the admin UI and every suggestion. Platform training needs
+  at least 300 feedback pairs from 30 people. Positives are apply, save and helpful; negatives
+  are dismiss and not relevant.
+- **Registry.** Each version is stored with its params, metrics, model card and a SHA-256 of the
+  joblib artifact, which is checked before loading. At most one version is active, enforced by a
+  partial unique index. Activation is audited.
+- **Fallback.** With no active model, or an artifact that fails its check, suggestions use a
+  labelled rule score. Suggestions show bands (strong, good, partial, low), not percentages.
+
+**Why:** Blueprint §9 asks for one genuine ML model that is trained, evaluated, versioned and
+integrated, with honest labelling of synthetic data. Gradient boosting scored slightly higher
+(0.906 vs 0.901 ROC-AUC). It is shown next to logistic regression, but logistic regression
+serves because its explanations are exact.
+
 ---
 
 ## 3. Design system — "Dawnlight"
@@ -448,4 +513,71 @@ erDiagram
     varchar policy_version }
   applications { uuid resume_document_id FK "SET NULL"
     varchar resume_label "snapshot" }
+```
+
+### Migration `0004_data_ml` (Phase 3)
+
+```mermaid
+erDiagram
+  ingestion_sources ||--o{ ingestion_runs : runs
+  ingestion_sources ||--o{ external_jobs : supplies
+  external_jobs ||--o{ external_job_skills : tagged
+  skills ||--o{ external_job_skills : tags
+  external_jobs |o--o{ external_jobs : duplicate_of
+  users ||--o{ recommendation_events : acts
+  users |o--o{ model_versions : trained_by
+
+  ingestion_sources { uuid id PK
+    varchar key UK "catalogue key"
+    varchar connector
+    varchar terms_url
+    text terms_summary
+    varchar attribution
+    bool is_demo
+    varchar status "pending_review|approved|paused"
+    uuid approved_by_id FK
+    int min_interval_minutes
+    int max_items_per_run
+    int request_delay_ms
+    int expire_after_days }
+  ingestion_runs { uuid id PK
+    uuid source_id FK
+    varchar trigger "manual|schedule"
+    varchar status "queued|running|succeeded|partial|failed|skipped"
+    jsonb counts
+    jsonb events "max 200"
+    int duration_ms
+    varchar error_code }
+  external_jobs { uuid id PK
+    uuid source_id FK
+    varchar external_id "UK with source_id"
+    varchar url "original listing"
+    varchar company_key "dedupe"
+    varchar workplace
+    numeric salary_min
+    numeric salary_max
+    varchar content_hash
+    varchar status "active|hidden|duplicate|expired"
+    uuid duplicate_of_id FK
+    bool is_demo
+    tsvector search_vector "generated, GIN" }
+  external_job_skills { uuid external_job_id PK
+    uuid skill_id PK }
+  model_versions { uuid id PK
+    varchar version UK
+    varchar status "training|candidate|active|retired|failed"
+    varchar dataset_kind "synthetic|platform"
+    jsonb params
+    jsonb metrics
+    text model_card
+    varchar artifact_key
+    varchar artifact_sha256 }
+  recommendation_events { uuid id PK
+    uuid user_id FK
+    varchar item_kind "job|external_job"
+    uuid item_id
+    varchar action "impression|open|save|apply|dismiss|helpful|not_relevant"
+    varchar model_version
+    int rank
+    bool is_fallback }
 ```

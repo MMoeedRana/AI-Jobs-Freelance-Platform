@@ -3,6 +3,7 @@ import {
   Briefcase,
   Building2,
   Compass,
+  Database,
   FileText,
   Handshake,
   LayoutGrid,
@@ -74,7 +75,12 @@ export function navFor(user: User | null): NavSection[] {
     label: "Account",
     items: [
       ...(user?.account_type !== "employer" ? [{ href: "/app/profile", label: "My profile", short: "Profile", icon: UserRound }] : []),
-      ...(staff ? [{ href: "/app/admin", label: "Moderation", short: "Admin", icon: ShieldCheck }] : []),
+      ...(staff
+        ? [
+            { href: "/app/admin", label: "Moderation", short: "Admin", icon: ShieldCheck },
+            { href: "/app/admin/data", label: "Data & ML", short: "Data", icon: Database },
+          ]
+        : []),
       settings,
     ],
   };

@@ -3,7 +3,7 @@
 > **Working title.** A multi-tenant recruitment + freelance marketplace with explainable matching,
 > CV intelligence and human-approved AI workflows. Built from the *Product Master Blueprint*.
 
-**Status: Phase 3 — Data, ML & Document Intelligence (in progress)** · Phase 1 ✅ · Phase 2 ✅
+**Status: Phase 3 — Data, ML & Document Intelligence ✅** · Phase 1 ✅ · Phase 2 ✅ · Phase 4 next
 
 | Layer | Technology |
 |---|---|
@@ -12,7 +12,8 @@
 | Database | PostgreSQL on **Neon** (managed with **pgAdmin 4**) |
 | ORM / migrations | SQLAlchemy 2 (async) + Alembic |
 | Vector search | pgvector (HNSW, cosine) |
-| Background jobs | Redis + Celery |
+| Background jobs | Redis + Celery (worker + beat) |
+| Data & ML | pandas, scikit-learn, joblib; seaborn/matplotlib for the EDA report; BeautifulSoup for imported HTML |
 | Documents | pypdf, pypdfium2, python-docx, OpenCV, Tesseract OCR; local or S3/R2 storage |
 | AI | Provider adapter: **Gemini (primary) → OpenAI → Claude** fallback |
 
@@ -48,6 +49,8 @@ cp .env.example .env                       # point DATABASE_URL at Neon or local
 .venv/bin/python -m app.scripts.seed            # skills taxonomy (add --demo for labelled sample listings)
 .venv/bin/uvicorn app.main:app --reload --port 8000
 .venv/bin/celery -A app.worker.celery_app worker -Q default,ai -l INFO   # separate terminal
+.venv/bin/celery -A app.worker.celery_app beat -l INFO                   # schedules due job imports
+.venv/bin/python -m app.ml.train --activate     # optional: train the job-fit model on synthetic data
 
 # Frontend (new terminal, from the repo root)
 cd frontend
@@ -88,7 +91,7 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 |---|---|---|
 | 1 | Foundation: design system, landing, auth, app shell, DB + migrations, pgvector, AI router, Celery, CI, docs | ✅ |
 | 2 | Core marketplace: profiles, orgs, jobs, projects, search, applications, proposals, messaging, admin | ✅ |
-| 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, scikit-learn baseline | in progress: resume centre ✅, ML baseline next |
+| 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, job ingestion, scikit-learn job-fit model, recommendations, EDA | ✅ |
 | 4 | Agentic AI & RAG: LangGraph workflows, copilots, citations, approvals, evaluations | |
 | 5 | Production readiness & launch | |
 
@@ -150,5 +153,64 @@ download that file. Each download is audited.
 Processing runs in the Celery worker. Set `DOCUMENT_PROCESSING=inline` to process inside the API
 process instead (no worker needed, handy for a quick local try). Storage is local by default; set
 `STORAGE_BACKEND=s3` with `S3_*` for AWS S3 or Cloudflare R2.
+
+## Phase 3 — job sources, job-fit model and suggestions (part 2)
+
+**Job sources (ingestion).** Sources come from a fixed catalogue in code: Remotive, Arbeitnow, and a
+built-in demo feed. There are no arbitrary URLs. Each source starts as *needs terms review*, and
+nothing is fetched until an admin confirms they have read the source's current terms and approves it.
+Each import:
+
+- Respects `robots.txt` (RFC 9309), spaces its requests and retries politely.
+- Pauses the source automatically on `401`/`403` or a robots refusal.
+- Strips HTML and runs the listing quality gate.
+- De-duplicates listings across sources and expires stale ones.
+- Logs counts and events for every run.
+
+Partner listings link back to the original posting with the source credited. Demo listings are labelled
+and cannot be applied to. Celery beat checks for due sources every 15 minutes.
+
+**Job-fit model (scikit-learn).** The model is a logistic regression over 9 job-relevant features:
+skill coverage, skill level, TF-IDF text similarity, experience gaps, workplace, location and pay.
+Until real feedback exists, it trains on **synthetic data, labelled as such everywhere it appears**.
+
+- **Split:** by person, 60/20/20. Regularisation and the threshold are chosen on validation, and
+  the test split is used once.
+- **Reported metrics:** ROC-AUC, average precision, Brier score, calibration, Precision@5,
+  Recall@5 and NDCG@5, per-group results, and four baselines (random, skills only, text only,
+  gradient boosting).
+- **Current synthetic run:** test ROC-AUC 0.90, NDCG@5 0.78. These numbers show the pipeline
+  works. They are not real-world accuracy.
+- **Versioning:** each version gets a model card and a SHA-256-verified artifact. One version is
+  active at a time.
+- **No model:** if no model is active or an artifact fails its check, suggestions fall back to a
+  labelled rule score.
+- **Real data:** training on platform data needs ≥300 feedback pairs from ≥30 people (apply/save
+  vs dismiss).
+
+**Suggestions.** Talent see "Suggested for you" on `/app/jobs`. "Why this?" shows each factor's exact
+contribution, together with the matched and missing skills. "Not for me" hides a suggestion for 90 days.
+No personal or protected attributes are used.
+
+| API (`/api/v1`) | Purpose |
+|---|---|
+| `GET /me/recommendations` | Ranked platform + partner jobs with fit band, reasons, model version or fallback notice |
+| `GET /jobs/{id}/fit`, `GET /external-jobs/{id}/fit` | Fit and reasons for one job |
+| `POST /recommendations/feedback` | `open`, `dismiss`, `helpful`, `not_relevant` (apply and save are recorded automatically) |
+| `GET /external-jobs`, `GET /external-jobs/{id}` | Partner listings (search, workplace, skills, source) |
+| `GET /admin/ingestion/sources`, `POST …/{id}/approve\|pause\|run`, `GET /admin/ingestion/runs[/{id}]` | Sources and import runs (moderators read; admins act) |
+| `GET /admin/ml/models[/{id}]`, `POST /admin/ml/models/train`, `POST /admin/ml/models/{id}/activate` | Model versions, evaluation, training, activation |
+| `GET /admin/insights` | Aggregates: listings per week, top skills, pay ranges, source mix |
+
+Staff open **Data & ML** (`/app/admin/data`) for sources, runs, models (with PR, ROC and calibration
+charts, baselines and per-group tables) and insights.
+
+```bash
+cd backend
+.venv/bin/python -m app.ml.train [--source synthetic|platform] [--small] [--activate]
+uv pip install -r pyproject.toml --group eda && .venv/bin/python -m app.ml.eda [--live]   # EDA report → var/reports/
+```
+
+`TASK_DISPATCH=inline` runs imports and training inside the API process (no worker needed locally).
 
 See [`docs/GUIDE.md`](docs/GUIDE.md) for architecture, decisions (ADRs), the design system and the database ERD.

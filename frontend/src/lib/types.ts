@@ -412,3 +412,209 @@ export interface ApplyResult {
   applied: Partial<Record<EntityType, number>>;
   skipped: { id: string; type: EntityType; reason: string }[];
 }
+
+/* ── Phase 3: discovery, recommendations, data & ML admin ─────────────────── */
+
+export interface SourceRef {
+  key: string;
+  name: string;
+  attribution: string;
+  homepage_url: string;
+  is_demo: boolean;
+}
+
+export interface ExternalJob {
+  id: string;
+  title: string;
+  company_name: string;
+  url: string;
+  location: string | null;
+  workplace: Workplace;
+  employment_type: EmploymentType | null;
+  seniority: Seniority | null;
+  category: string | null;
+  salary_min: string | null;
+  salary_max: string | null;
+  currency: string | null;
+  pay_period: PayPeriod | null;
+  description: string | null;
+  posted_at: string | null;
+  first_seen_at: string;
+  status: "active" | "hidden" | "duplicate" | "expired";
+  is_demo: boolean;
+  skills: Skill[];
+  source: SourceRef;
+}
+
+export type FitBand = "strong" | "good" | "partial" | "low";
+
+export interface FitReason {
+  key: string;
+  label: string;
+  text: string;
+  impact: "up" | "down";
+  contribution: number;
+}
+
+export interface ModelRef {
+  version: string | null;
+  dataset_kind: "synthetic" | "platform" | null;
+  fallback: boolean;
+  notice: string;
+  trained_at?: string | null;
+}
+
+export interface Fit {
+  score: number;
+  band: FitBand;
+  band_label: string;
+  reasons: FitReason[];
+  matched: string[];
+  missing: string[];
+  nice_matched: string[];
+  model: ModelRef;
+}
+
+export interface Recommendation {
+  kind: "job" | "external_job";
+  rank: number;
+  job: Job | null;
+  external_job: ExternalJob | null;
+  fit: Fit;
+}
+
+export interface Recommendations {
+  items: Recommendation[];
+  model: ModelRef;
+  profile_ready: boolean;
+  generated_at: string;
+}
+
+export interface FitResponse {
+  fit: Fit | null;
+  model: ModelRef;
+  reason: string | null;
+}
+
+export type FeedbackAction = "open" | "dismiss" | "helpful" | "not_relevant";
+
+export interface IngestionRun {
+  id: string;
+  source_id: string;
+  source_key: string | null;
+  trigger: "manual" | "schedule";
+  status: "queued" | "running" | "succeeded" | "partial" | "failed" | "skipped";
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  counts: Record<string, number>;
+  events: { at: string; kind: string; code?: string; external_id?: string; [k: string]: unknown }[];
+  error_code: string | null;
+  error_message: string | null;
+}
+
+export interface IngestionSource {
+  id: string;
+  key: string;
+  name: string;
+  connector: string;
+  homepage_url: string;
+  terms_url: string | null;
+  terms_summary: string;
+  attribution: string;
+  is_demo: boolean;
+  status: "pending_review" | "approved" | "paused";
+  status_reason: string | null;
+  approved_at: string | null;
+  min_interval_minutes: number;
+  max_items_per_run: number;
+  request_delay_ms: number;
+  last_run_at: string | null;
+  last_success_at: string | null;
+  next_run_at: string | null;
+  active_jobs: number;
+  total_jobs: number;
+  last_run: IngestionRun | null;
+}
+
+export interface ModelVersion {
+  id: string;
+  name: string;
+  version: string;
+  status: "training" | "candidate" | "active" | "retired" | "failed";
+  algorithm: string | null;
+  dataset_kind: "synthetic" | "platform";
+  created_at: string;
+  trained_at: string | null;
+  activated_at: string | null;
+  error: string | null;
+  headline: Partial<Record<"roc_auc" | "average_precision" | "ndcg_at_5" | "precision_at_5", number>>;
+}
+
+export interface RankingMetrics {
+  roc_auc: number;
+  average_precision: number;
+  precision_at_5: number;
+  recall_at_5: number;
+  ndcg_at_5: number;
+}
+
+export interface GroupRow {
+  group: string;
+  n: number;
+  positive_rate: number;
+  predicted_positive_rate: number;
+  recall: number;
+  precision: number;
+  average_precision: number | null;
+}
+
+export interface ModelMetrics {
+  test: RankingMetrics & {
+    brier: number;
+    log_loss: number;
+    precision: number;
+    recall: number;
+    f1: number;
+    threshold: number;
+    confusion: { tn: number; fp: number; fn: number; tp: number };
+    positive_rate: number;
+    n: number;
+    people: number;
+  };
+  baselines: Record<string, RankingMetrics>;
+  curves: { pr: [number, number][]; roc: [number, number][]; calibration: { predicted: number; observed: number; count: number }[] };
+  per_group: Record<string, GroupRow[]>;
+  weights: { key: string; label: string; weight: number }[];
+  sanity: { sign_violations: string[] };
+  split: { unit: string; train: number; validation: number; test: number; train_people: number; test_people: number };
+  training_seconds?: number;
+}
+
+export interface ModelVersionDetail extends ModelVersion {
+  dataset: { name?: string; version?: string; kind?: string; pairs?: number; candidates?: number; jobs?: number; positive_rate?: number; notice?: string; seed?: number };
+  params: { alpha?: number; threshold?: number; versions?: Record<string, string> };
+  features: { key: string; label: string; direction: number }[];
+  metrics: ModelMetrics | Record<string, never>;
+  model_card: string | null;
+  artifact_sha256: string | null;
+  artifact_bytes: number | null;
+}
+
+export interface CountRow {
+  label: string;
+  value: number;
+}
+
+export interface Insights {
+  generated_at: string;
+  listings: { platform: number; external: number; demo: number };
+  top_skills: CountRow[];
+  workplace: CountRow[];
+  seniority: CountRow[];
+  weekly_new: CountRow[];
+  pay_usd_month: { seniority: string; median: number; n: number }[];
+  recommendation_feedback: CountRow[];
+  notes: string[];
+}

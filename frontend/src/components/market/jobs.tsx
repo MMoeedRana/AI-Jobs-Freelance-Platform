@@ -51,6 +51,7 @@ import {
 } from "@/lib/format";
 import { marketApi } from "@/lib/market";
 import { ResumePicker, useReadyResumes } from "@/components/market/resume";
+import { ExternalResults, FitPanel, RecommendedRail } from "@/components/market/discover";
 import type { EmploymentType, Job, Seniority, Workplace } from "@/lib/types";
 import { errorMessage, useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
@@ -204,6 +205,7 @@ export function JobsBrowser() {
       employment_type: params.getAll("employment_type") as EmploymentType[],
       seniority: params.getAll("seniority") as Seniority[],
       sort: (params.get("sort") as Sort) ?? "relevance",
+      src: (params.get("src") === "partners" ? "partners" : "platform") as "partners" | "platform",
     }),
     [params],
   );
@@ -223,12 +225,14 @@ export function JobsBrowser() {
     next.employment_type.forEach((w) => sp.append("employment_type", w));
     next.seniority.forEach((w) => sp.append("seniority", w));
     if (next.sort !== "relevance") sp.set("sort", next.sort);
+    if (next.src === "partners") sp.set("src", "partners");
     const s = sp.toString();
     router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false });
   };
 
   const key = params.toString();
-  const res = useApi(() => marketApi.searchJobs({ ...filters, limit: 12 }), [key]);
+  const partners = filters.src === "partners";
+  const res = useApi(partners ? null : () => marketApi.searchJobs({ ...filters, src: undefined, limit: 12 }), [key]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset pagination for a new query
     setExtra([]);
@@ -239,7 +243,7 @@ export function JobsBrowser() {
     if (!cursor) return;
     setLoadingMore(true);
     try {
-      const page = await marketApi.searchJobs({ ...filters, limit: 12, cursor });
+      const page = await marketApi.searchJobs({ ...filters, src: undefined, limit: 12, cursor });
       setExtra((e) => [...e, ...page.items]);
       setCursor(page.next_cursor);
     } catch (err) {
@@ -261,6 +265,7 @@ export function JobsBrowser() {
           </Chip>
         ))}
       </FilterGroup>
+      {!partners && (<>
       <FilterGroup label="Job type">
         {EMPLOYMENT.map((w) => (
           <Chip key={w} active={filters.employment_type.includes(w)} onClick={() => update({ employment_type: toggle(filters.employment_type, w) })}>
@@ -275,6 +280,7 @@ export function JobsBrowser() {
           </Chip>
         ))}
       </FilterGroup>
+      </>)}
       {activeCount > 0 && (
         <button type="button" onClick={() => update({ workplace: [], employment_type: [], seniority: [] })} className="inline-flex items-center gap-1.5 text-[13px] text-ink-3 hover:text-ink">
           <X className="h-3.5 w-3.5" /> Clear filters
@@ -314,6 +320,8 @@ export function JobsBrowser() {
         </div>
       </form>
 
+      {!partners && !filters.q && activeCount === 0 && <RecommendedRail />}
+
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)]">
         <Card as="aside" className="hidden h-fit p-5 lg:sticky lg:top-24 lg:block" aria-label="Filters">
           <p className="mb-4 flex items-center gap-2 text-[15px] font-medium"><SlidersHorizontal className="h-4 w-4" /> Filters</p>
@@ -321,6 +329,25 @@ export function JobsBrowser() {
         </Card>
 
         <div className="min-w-0 space-y-4">
+          <Segmented
+            label="Listing source"
+            value={filters.src}
+            onChange={(src) => update({ src, sort: "relevance", employment_type: [], seniority: [] })}
+            options={[
+              { value: "platform", label: "On Nuvra" },
+              { value: "partners", label: "Partner listings" },
+            ]}
+          />
+          {partners ? (
+            <>
+              <div className="flex lg:hidden">
+                <button type="button" onClick={() => setSheet(true)} className="inline-flex h-9 items-center gap-2 rounded-full border border-line-strong bg-surface px-3.5 text-[13px]">
+                  <SlidersHorizontal className="h-3.5 w-3.5" /> Filters {activeCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ember px-1 text-[11px] text-white">{activeCount}</span>}
+                </button>
+              </div>
+              <ExternalResults q={filters.q} workplace={filters.workplace} />
+            </>
+          ) : (<>
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-[13.5px] text-ink-2" aria-live="polite">
               {res.loading && !res.data ? "Searching…" : `${res.data?.total ?? 0} ${res.data?.total === 1 ? "job" : "jobs"}`}
@@ -370,10 +397,11 @@ export function JobsBrowser() {
               </Button>
             </div>
           )}
+          </>)}
         </div>
       </div>
 
-      <Dialog open={sheet} onClose={() => setSheet(false)} title="Filters" footer={<Button onClick={() => setSheet(false)}>Show {res.data?.total ?? 0} jobs</Button>}>
+      <Dialog open={sheet} onClose={() => setSheet(false)} title="Filters" footer={<Button onClick={() => setSheet(false)}>{partners ? "Show listings" : `Show ${res.data?.total ?? 0} jobs`}</Button>}>
         {filterPanel}
       </Dialog>
     </div>
@@ -512,6 +540,7 @@ export function JobDetail({ id }: { id: string }) {
               )}
             </Card>
           )}
+          {isTalent && job.status === "published" && <FitPanel kind="job" id={job.id} title={job.title} />}
           {job.match && (
             <Card className="p-5">
               <div className="flex items-center gap-4">
