@@ -23,7 +23,7 @@ jobs:
       - name: OCR engine (scanned-CV tests)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
       - uses: astral-sh/setup-uv@v6
-      - run: uv venv -p 3.13 && uv pip install -r pyproject.toml --group dev
+      - run: uv venv -p 3.13 && uv pip install -r pyproject.toml --group dev --group eda
       - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
       - run: .venv/bin/pytest -q
       - name: Migration drift check

@@ -159,3 +159,15 @@ async def test_artifact_checksum_is_enforced(tmp_path):
     )
     with pytest.raises(registry.ArtifactError):
         await registry.load_artifact(row)
+
+
+def test_eda_report(tmp_path):
+    pytest.importorskip("seaborn")
+    from app.ml.eda import build_report
+
+    summary = build_report(tmp_path, seed=7)
+    report = (tmp_path / "report.md").read_text()
+    assert "synthetic demo data" in report and summary["quality"]["features_out_of_range"] == 0
+    assert summary["quality"]["duplicate_pairs"] == 0
+    for png in ("experience.png", "coverage_vs_label.png", "correlation.png", "skill_gap.png"):
+        assert (tmp_path / png).stat().st_size > 5000
