@@ -38,6 +38,7 @@ services:
     environment:
       DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
       REDIS_URL: redis://redis:6379/0
+    volumes: [documents:/app/var/storage] # shared with the worker (local storage backend)
     ports: ["8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -50,6 +51,7 @@ services:
     environment:
       DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
       REDIS_URL: redis://redis:6379/0
+    volumes: [documents:/app/var/storage]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -76,3 +78,4 @@ services:
 
 volumes:
   pgdata:
+  documents:

@@ -2,7 +2,8 @@
 
 * Text PDFs: the embedded text layer (pypdf), page by page.
 * Scanned PDF pages (almost no text layer) and images: rendered at 300 dpi (pypdfium2), cleaned
-  up with OpenCV (grayscale, orientation, deskew, denoise, binarise), then read with Tesseract.
+  up with OpenCV (grayscale, orientation, deskew, despeckle, flat-field lighting), then read
+  with Tesseract.
   Each OCR page reports a word-level mean confidence and image-quality checks.
 * DOCX: paragraphs and table cells, in document order.
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
 import unicodedata
 import warnings
@@ -24,6 +26,11 @@ import numpy as np
 from app.documents.validation import DOCX, JPEG, PDF, PNG
 
 logger = logging.getLogger("nuvra.documents")
+
+# One OpenMP thread per Tesseract call. Workers already run pages in parallel, and multi-threaded
+# Tesseract degrades badly when cores are busy: measured on 4 cores, one scanned page took >200 s
+# under load instead of 2.6 s. Tesseract's docs recommend this setting for parallel use.
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 MIN_TEXT_CHARS = 40  # below this a PDF page is treated as scanned
 OCR_DPI = 300
@@ -120,7 +127,7 @@ def estimate_skew(gray: np.ndarray, limit: float = 8.0) -> float:
 
 
 def assess_and_clean(gray: np.ndarray) -> tuple[np.ndarray, dict, list[str]]:
-    """Measure quality, then straighten and binarise a grayscale page for OCR."""
+    """Measure quality, then straighten, despeckle and even out the lighting of a page for OCR."""
     import cv2
 
     h, w = gray.shape[:2]
@@ -144,10 +151,18 @@ def assess_and_clean(gray: np.ndarray) -> tuple[np.ndarray, dict, list[str]]:
 
     if min(h, w) < 1500:  # upscale small scans: Tesseract prefers ~30px x-height
         gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-    gray = cv2.fastNlMeansDenoising(gray, None, h=10, templateWindowSize=7, searchWindowSize=21)
-    clean = cv2.adaptiveThreshold(
-        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 15
-    )
+    # A 3×3 median removes scanner speckle and grain in about a millisecond. (Non-local means was
+    # measured too: no better OCR on our test pages, and seconds slower per page.)
+    smooth = cv2.medianBlur(gray, 3)
+    noise = float(cv2.absdiff(gray, smooth).mean())
+    if noise > 6:
+        flags.append("noisy")
+    # Flat-field: divide by the estimated paper background so shadows and uneven phone lighting
+    # disappear. The grayscale result goes to Tesseract, which binarises it itself; a fixed
+    # adaptive threshold was measured to hurt noisy pages.
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (25, 25))
+    background = cv2.medianBlur(cv2.dilate(smooth, kernel), 21)
+    clean = cv2.divide(smooth, background, scale=255)
     quality = {
         "width": int(w),
         "height": int(h),

@@ -55,7 +55,7 @@ const talentSections: NavSection[] = [
   {
     label: "Grow · AI",
     items: [
-      { href: "/app/cv", label: "AI CV analysis", short: "CV", icon: FileText },
+      { href: "/app/cv", label: "Resume centre", short: "CV", icon: FileText },
       { href: "/app/interview", label: "Mock interview", short: "Interview", icon: Mic },
       { href: "/app/coach", label: "Career coach", short: "Coach", icon: Compass },
     ],

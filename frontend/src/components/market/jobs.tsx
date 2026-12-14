@@ -50,6 +50,7 @@ import {
   workplaceLabel,
 } from "@/lib/format";
 import { marketApi } from "@/lib/market";
+import { ResumePicker, useReadyResumes } from "@/components/market/resume";
 import type { EmploymentType, Job, Seniority, Workplace } from "@/lib/types";
 import { errorMessage, useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
@@ -538,6 +539,10 @@ function ApplyDialog({ job, open, onClose, onApplied }: { job: Job; open: boolea
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const resumes = useReadyResumes();
+  // undefined = not touched yet → the primary CV; null = the candidate chose not to attach one.
+  const [choice, setChoice] = useState<string | null | undefined>(undefined);
+  const resumeId = choice === undefined ? resumes.primaryId : choice;
   const router = useRouter();
   const submit = async () => {
     if (!consent) {
@@ -547,7 +552,11 @@ function ApplyDialog({ job, open, onClose, onApplied }: { job: Job; open: boolea
     setBusy(true);
     setError(null);
     try {
-      const app = await marketApi.apply(job.id, { cover_letter: letter.trim() || null, share_profile_consent: true });
+      const app = await marketApi.apply(job.id, {
+        cover_letter: letter.trim() || null,
+        share_profile_consent: true,
+        resume_document_id: resumeId,
+      });
       toast("Application sent. Good luck!");
       onApplied();
       onClose();
@@ -577,6 +586,7 @@ function ApplyDialog({ job, open, onClose, onApplied }: { job: Job; open: boolea
             Tip: mention any experience with <strong className="font-medium text-ink">{job.match.missing.join(", ")}</strong> — it isn&apos;t on your profile yet.
           </p>
         )}
+        <ResumePicker resumes={resumes} value={resumeId} onChange={setChoice} />
         <TextArea
           label="Short note to the hiring team"
           optional
@@ -590,7 +600,7 @@ function ApplyDialog({ job, open, onClose, onApplied }: { job: Job; open: boolea
         <Checkbox
           checked={consent}
           onChange={(e) => setConsent(e.target.checked)}
-          label={<>Share my profile (headline, skills, experience and education) with {job.organization.name} for this application.</>}
+          label={<>Share my profile (headline, skills, experience and education){resumeId ? " and the selected CV" : ""} with {job.organization.name} for this application.</>}
           error={error && !consent ? error : undefined}
         />
         {error && consent && <p role="alert" className="text-[13px] text-danger">{error}</p>}

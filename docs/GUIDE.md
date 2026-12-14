@@ -126,6 +126,36 @@ multi-tenant marketplace.
 **Why:** Scam postings are the highest-harm failure of a jobs marketplace. Deterministic rules are explainable,
 testable and work without AI. Phase 4 can add a model-based check on top.
 
+### ADR 0007: Document pipeline — scan first, OCR only when needed, the user approves every field
+**Status:** Accepted (Phase 3)
+
+**Decision:**
+- **Uploads** are typed from their bytes, never from the extension. They are stored under
+  server-generated keys and processed in Celery.
+- **Safety:** a structural scan always runs before parsing, with ClamAV on top when configured.
+  Anything with active content is quarantined.
+- **Extraction:** the PDF text layer is used when it exists. OCR runs only for pages with no usable
+  text, and for images.
+- **OCR preprocessing (OpenCV):** projection-profile deskew, a 3×3 median, and flat-field lighting.
+  Tesseract does its own binarisation. Measured on test pages (clean, noisy, shadowed):
+  - An adaptive threshold lowered noisy-page confidence from 0.95 to 0.74.
+  - Non-local-means denoising cost seconds per page with no gain.
+- **Threads:** Tesseract runs with `OMP_THREAD_LIMIT=1`. With OpenMP threads, one page under CPU load
+  took more than 200 s instead of 2.6 s.
+- **Parsing** is rules plus the skills taxonomy. Each field stores a confidence and a source line,
+  and nothing reaches the profile without the user accepting it.
+- **Deletion** removes the file, the extracted data and the stored text. A consent-withdrawal
+  record and the application's version label remain.
+
+**Why:** Blueprint §6–§7 asks for these:
+- OCR only when needed
+- quarantine before processing
+- confidence, manual correction and a source trace
+- no fabricated résumé facts
+
+Rules give a transparent baseline that works without any AI provider. The Phase 4 Resume
+Intelligence Agent builds on these same records.
+
 ---
 
 ## 3. Design system — "Dawnlight"
@@ -364,4 +394,58 @@ erDiagram
     varchar target_type
     uuid target_id
     varchar status "open|actioned|dismissed" }
+```
+
+### Migration `0003_documents` (Phase 3)
+
+Files live in object storage (local disk in development). The database keeps metadata, the
+extracted text and the review state.
+
+```mermaid
+erDiagram
+  users ||--o{ documents : owns
+  documents ||--o{ document_processing_jobs : runs
+  documents ||--o{ parsed_resume_sections : split_into
+  documents ||--o{ extracted_entities : yields
+  parsed_resume_sections ||--o{ extracted_entities : source_of
+  users ||--o{ document_consents : records
+  documents |o--o{ applications : sent_with
+
+  documents { uuid id PK
+    uuid owner_user_id FK
+    varchar label "version name"
+    bool is_primary "one per user (partial unique index)"
+    varchar content_type "from magic bytes"
+    varchar sha256
+    varchar storage_key UK "server-generated"
+    varchar status "uploaded|processing|ready|quarantined|failed"
+    varchar scan_status "pending|clean|infected"
+    jsonb scan_findings
+    jsonb pages "method, OCR confidence, quality flags"
+    text text_content }
+  document_processing_jobs { uuid id PK
+    uuid document_id FK
+    varchar status
+    smallint attempt
+    jsonb metrics "timings, counts; never text" }
+  parsed_resume_sections { uuid id PK
+    uuid document_id FK
+    varchar kind
+    text content
+    smallint page }
+  extracted_entities { uuid id PK
+    uuid document_id FK
+    varchar entity_type
+    jsonb value
+    jsonb corrected_value
+    text evidence "source line"
+    numeric confidence "0..1"
+    varchar status "pending|accepted|edited|rejected|applied" }
+  document_consents { uuid id PK
+    uuid user_id FK
+    uuid document_id "no FK: survives deletion"
+    bool granted
+    varchar policy_version }
+  applications { uuid resume_document_id FK "SET NULL"
+    varchar resume_label "snapshot" }
 ```

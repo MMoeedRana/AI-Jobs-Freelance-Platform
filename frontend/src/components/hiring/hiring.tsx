@@ -18,6 +18,8 @@ import {
   Square,
   StickyNote,
   Users,
+  Download,
+  FileText,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -615,6 +617,22 @@ function ApplicantSheet({ appId, onClose, onChange, editable }: { appId: string 
               <MatchMeter match={app.match} size={56} showDetail={false} />
               <div className="min-w-0 flex-1"><MatchDetail match={{ ...app.match, explanation: app.match.explanation.replace("You list", "They list") }} /></div>
             </div>
+          )}
+          {app.resume && (
+            <section className="flex items-center gap-3 rounded-[22px] border border-line p-4">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-surface-2 text-ink-2"><FileText className="h-4.5 w-4.5" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] text-ink-3">CV sent with this application</p>
+                <p className="truncate text-[14px] font-medium">{app.resume.label}</p>
+              </div>
+              {app.resume.id ? (
+                <a href={marketApi.applicationResumeUrl(app.id)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] text-surface transition-opacity hover:opacity-85">
+                  <Download className="h-3.5 w-3.5" /> Download
+                </a>
+              ) : (
+                <span className="shrink-0 text-[12px] text-ink-3">Deleted by candidate</span>
+              )}
+            </section>
           )}
           {app.cover_letter && (
             <section>

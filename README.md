@@ -3,7 +3,7 @@
 > **Working title.** A multi-tenant recruitment + freelance marketplace with explainable matching,
 > CV intelligence and human-approved AI workflows. Built from the *Product Master Blueprint*.
 
-**Status: Phase 2 — Core Marketplace & Workflows ✅** (Phase 1 foundation ✅)
+**Status: Phase 3 — Data, ML & Document Intelligence (in progress)** · Phase 1 ✅ · Phase 2 ✅
 
 | Layer | Technology |
 |---|---|
@@ -13,6 +13,7 @@
 | ORM / migrations | SQLAlchemy 2 (async) + Alembic |
 | Vector search | pgvector (HNSW, cosine) |
 | Background jobs | Redis + Celery |
+| Documents | pypdf, pypdfium2, python-docx, OpenCV, Tesseract OCR; local or S3/R2 storage |
 | AI | Provider adapter: **Gemini (primary) → OpenAI → Claude** fallback |
 
 ## Repository layout
@@ -39,7 +40,7 @@ Web: http://localhost:3000 · API docs: http://localhost:8000/api/v1/docs · Rea
 ## Quick start (without Docker)
 
 ```bash
-# Backend (from the repo root)
+# Backend (from the repo root). OCR needs Tesseract: apt install tesseract-ocr / brew install tesseract
 cd backend
 uv venv && uv pip install -r pyproject.toml --group dev
 cp .env.example .env                       # point DATABASE_URL at Neon or local Postgres
@@ -87,7 +88,7 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 |---|---|---|
 | 1 | Foundation: design system, landing, auth, app shell, DB + migrations, pgvector, AI router, Celery, CI, docs | ✅ |
 | 2 | Core marketplace: profiles, orgs, jobs, projects, search, applications, proposals, messaging, admin | ✅ |
-| 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, scikit-learn baseline | next |
+| 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, scikit-learn baseline | in progress: resume centre ✅, ML baseline next |
 | 4 | Agentic AI & RAG: LangGraph workflows, copilots, citations, approvals, evaluations | |
 | 5 | Production readiness & launch | |
 
@@ -113,5 +114,41 @@ the server: someone outside a workspace gets `404`, never a hint that the record
 - **Audit log** records every status change, stage move, membership change and moderation decision.
 - **Demo data** (`seed --demo`) is flagged `is_demo` and shown with a "Sample" badge. It is refused in production.
 - **Staff roles:** `python -m app.scripts.set_role you@example.com moderator` (or `admin`).
+
+## Phase 3 — resume centre (part 1)
+
+Upload a CV, and the worker processes it:
+
+1. **Safety scan** before anything is parsed. Blocked: PDF JavaScript/launch actions/embedded files,
+   DOCX macros/ActiveX/remote templates, zip and image bombs, and the EICAR test signature.
+   With `CLAMAV_HOST` set, files are also streamed to ClamAV. Blocked files are quarantined: never
+   parsed, never downloadable.
+2. **Extraction.** Text PDFs are read directly. Scanned pages and photos are rendered at 300 dpi and
+   cleaned with OpenCV, then read by Tesseract with a confidence per page. The OpenCV steps are
+   orientation, projection-profile deskew, despeckle and flat-field lighting. Word files are read
+   paragraph by paragraph, including tables.
+3. **Parsing (rules + skills taxonomy).** Extracts contact details, headline, summary, skills
+   (matched with aliases), roles with dates, education and years of experience. Every field keeps
+   a confidence and the exact line it came from.
+4. **Review.** The candidate accepts, edits or rejects each field. Only accepted fields are written
+   to the profile, and nothing is duplicated.
+
+A CV can be kept in up to 10 labelled versions, one of them primary. The apply dialog sends the
+primary CV by default, and the application records which version was sent. The hiring team can
+download that file. Each download is audited.
+
+| API (`/api/v1`) | Purpose |
+|---|---|
+| `POST /documents` (multipart: `file`, `processing_consent`, `label`) | Upload (rate limited, 10 MB) |
+| `GET /documents`, `GET /documents/{id}` | Versions; detail with pages, sections, fields, processing runs |
+| `PATCH /documents/{id}`, `DELETE /documents/{id}` | Rename / make primary; delete the file and everything extracted |
+| `PATCH /documents/{id}/entities/{eid}`, `POST /documents/{id}/entities/review` | Accept, reject or correct; bulk by confidence |
+| `POST /documents/{id}/apply` | Write accepted fields to the profile |
+| `POST /documents/{id}/reprocess`, `GET /documents/{id}/file` | Retry; download (signed URL on S3) |
+| `GET /applications/{id}/resume` | The CV sent with an application (hiring roles) |
+
+Processing runs in the Celery worker. Set `DOCUMENT_PROCESSING=inline` to process inside the API
+process instead (no worker needed, handy for a quick local try). Storage is local by default; set
+`STORAGE_BACKEND=s3` with `S3_*` for AWS S3 or Cloudflare R2.
 
 See [`docs/GUIDE.md`](docs/GUIDE.md) for architecture, decisions (ADRs), the design system and the database ERD.

@@ -264,18 +264,21 @@ function MiniSelect({ label, value, onChange, options }: { label: string; value:
 function UploadCard() {
   return (
     <section className="rounded-[28px] border border-line bg-surface p-5 text-center shadow-(--shadow-soft)" aria-labelledby="upload-title">
-      <h2 id="upload-title" className="text-[1.2rem] font-medium tracking-[-0.03em]">Let AI find your ideal job</h2>
-      <p className="mt-1 text-[13px] text-ink-3">Upload your CV and get matched instantly</p>
-      <div className="group mt-4 grid place-items-center rounded-3xl border-2 border-dashed border-line-strong bg-surface-2 px-4 py-8 transition-colors duration-500 hover:border-ember/50 hover:bg-ember-100/40">
+      <h2 id="upload-title" className="text-[1.2rem] font-medium tracking-[-0.03em]">Fill your profile from your CV</h2>
+      <p className="mt-1 text-[13px] text-ink-3">We read it, you approve every detail</p>
+      <Link
+        href="/app/cv"
+        data-cursor-label="Upload"
+        className="group mt-4 grid place-items-center rounded-3xl border-2 border-dashed border-line-strong bg-surface-2 px-4 py-8 transition-colors duration-500 hover:border-ember/50 hover:bg-ember-100/40"
+      >
         <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface shadow-(--shadow-soft) transition-transform duration-500 ease-(--ease-spring) group-hover:-translate-y-1">
           <Upload className="h-5 w-5 text-ink-2" />
         </span>
-        <p className="mt-3 text-[12.5px] text-ink-3">PDF, DOCX or scanned image · up to 10 MB</p>
-        <span className="mt-3 rounded-full bg-dusk-200/60 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-ink-2">Phase 3</span>
-      </div>
-      <Button className="mt-4 w-full" disabled>
-        Get matched
-      </Button>
+        <p className="mt-3 text-[12.5px] text-ink-3">PDF, Word or a scanned page · up to 10 MB</p>
+      </Link>
+      <ButtonLink href="/app/cv" className="mt-4 w-full">
+        Open resume centre
+      </ButtonLink>
     </section>
   );
 }

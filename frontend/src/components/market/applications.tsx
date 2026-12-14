@@ -202,6 +202,15 @@ export function ApplicationDetail({ id }: { id: string }) {
                 </li>
               ))}
             </ul>
+            {app.resume && (
+              <p className="mt-10 flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-[13.5px] text-ink-2">
+                <FileText className="h-4 w-4 shrink-0 text-ink-3" />
+                <span className="min-w-0 flex-1 truncate">
+                  CV sent: <span className="font-medium text-ink">{app.resume.label}</span>
+                  {!app.resume.id && " (since deleted)"}
+                </span>
+              </p>
+            )}
             {app.cover_letter && (
               <>
                 <h2 className="mt-10 text-[17px] font-medium tracking-[-0.02em]">Your note</h2>
