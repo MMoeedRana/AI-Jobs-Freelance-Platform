@@ -18,10 +18,9 @@
 ## Repository layout
 
 ```
-apps/
-  web/        Next.js app — landing, auth, app shell, design system
-  api/        FastAPI modular monolith — auth, health, AI router, Celery worker, Alembic
-docs/         architecture, ADRs, design system, database ERD
+frontend/     Next.js app — landing, auth, app shell, marketplace UI, design system
+backend/      FastAPI modular monolith — auth, marketplace API, AI router, Celery worker, Alembic
+docs/GUIDE.md architecture, decisions (ADRs), design system, database ERD — one file
 infra/        pgAdmin server config
 .github/      CI (lint, types, tests, build, migration drift check)
 docker-compose.yml
@@ -30,7 +29,7 @@ docker-compose.yml
 ## Quick start (Docker)
 
 ```bash
-cp apps/api/.env.example apps/api/.env      # add GEMINI_API_KEY (optional — the app works without AI)
+cp backend/.env.example backend/.env      # add GEMINI_API_KEY (optional — the app works without AI)
 docker compose up --build                   # db, redis, migrations, api, worker, web
 docker compose --profile tools up pgadmin   # optional: pgAdmin 4 on http://localhost:5050
 ```
@@ -40,8 +39,8 @@ Web: http://localhost:3000 · API docs: http://localhost:8000/api/v1/docs · Rea
 ## Quick start (without Docker)
 
 ```bash
-# API
-cd apps/api
+# Backend (from the repo root)
+cd backend
 uv venv && uv pip install -r pyproject.toml --group dev
 cp .env.example .env                       # point DATABASE_URL at Neon or local Postgres
 .venv/bin/alembic upgrade head
@@ -49,8 +48,8 @@ cp .env.example .env                       # point DATABASE_URL at Neon or local
 .venv/bin/uvicorn app.main:app --reload --port 8000
 .venv/bin/celery -A app.worker.celery_app worker -Q default,ai -l INFO   # separate terminal
 
-# Web
-cd apps/web
+# Frontend (new terminal, from the repo root)
+cd frontend
 npm install
 npm run dev                                 # proxies /api/v1/* to API_ORIGIN (default :8000)
 ```
@@ -78,8 +77,8 @@ of the platform keeps working.
 ## Tests & checks
 
 ```bash
-cd apps/api && .venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/alembic check
-cd apps/web && npm run typecheck && npm run lint && npm run build
+cd backend && .venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/alembic check
+cd frontend && npm run typecheck && npm run lint && npm run build
 ```
 
 ## Phase plan
@@ -115,4 +114,4 @@ the server: someone outside a workspace gets `404`, never a hint that the record
 - **Demo data** (`seed --demo`) is flagged `is_demo` and shown with a "Sample" badge. It is refused in production.
 - **Staff roles:** `python -m app.scripts.set_role you@example.com moderator` (or `admin`).
 
-See `docs/` for architecture, ADRs, the design system and the ERD.
+See [`docs/GUIDE.md`](docs/GUIDE.md) for architecture, decisions (ADRs), the design system and the database ERD.

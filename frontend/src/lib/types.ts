@@ -1,4 +1,4 @@
-/** Marketplace contracts — mirror apps/api/app/schemas/marketplace.py. Money arrives as decimal strings. */
+/** Marketplace contracts — mirror backend/app/schemas/marketplace.py. Money arrives as decimal strings. */
 
 export type Workplace = "remote" | "hybrid" | "onsite";
 export type PayPeriod = "hour" | "month" | "year";

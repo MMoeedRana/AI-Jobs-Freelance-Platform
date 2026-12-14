@@ -24,17 +24,17 @@ services:
       retries: 10
 
   migrate:
-    build: ./apps/api
+    build: ./backend
     command: alembic upgrade head
-    env_file: ./apps/api/.env
+    env_file: ./backend/.env
     environment:
       DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
     depends_on:
       db: { condition: service_healthy }
 
   api:
-    build: ./apps/api
-    env_file: ./apps/api/.env
+    build: ./backend
+    env_file: ./backend/.env
     environment:
       DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
       REDIS_URL: redis://redis:6379/0
@@ -44,9 +44,9 @@ services:
       redis: { condition: service_healthy }
 
   worker:
-    build: ./apps/api
+    build: ./backend
     command: celery -A app.worker.celery_app worker -Q default,ai --loglevel=INFO
-    env_file: ./apps/api/.env
+    env_file: ./backend/.env
     environment:
       DATABASE_URL: postgresql://nuvra:nuvra@db:5432/nuvra
       REDIS_URL: redis://redis:6379/0
@@ -56,7 +56,7 @@ services:
 
   web:
     build:
-      context: ./apps/web
+      context: ./frontend
       args: { API_ORIGIN: http://api:8000 }
     environment:
       API_ORIGIN: http://api:8000
