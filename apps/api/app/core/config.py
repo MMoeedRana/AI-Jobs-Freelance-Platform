@@ -107,6 +107,7 @@ class Settings(BaseSettings):
     # ── Rate limits (requests / window seconds) ────────────────────────────
     rate_limit_auth: tuple[int, int] = (10, 60)
     rate_limit_ai: tuple[int, int] = (20, 60)
+    rate_limit_write: tuple[int, int] = (60, 60)  # applications, proposals, messages, reports
 
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:

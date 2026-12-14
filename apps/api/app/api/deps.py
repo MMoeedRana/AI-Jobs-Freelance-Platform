@@ -75,3 +75,14 @@ async def get_principal(request: Request, db: DB) -> Principal:
 
 
 CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
+
+
+async def get_optional_principal(request: Request, db: DB) -> Principal | None:
+    """Public endpoints that personalise output when a valid session is present."""
+    try:
+        return await get_principal(request, db)
+    except NotAuthenticated:
+        return None
+
+
+OptionalPrincipal = Annotated[Principal | None, Depends(get_optional_principal)]

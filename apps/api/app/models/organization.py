@@ -5,7 +5,7 @@ from __future__ import annotations
 import enum
 import uuid
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -44,6 +44,10 @@ class Organization(TimestampMixin, Base):
         str_enum(OrganizationKind, "organization_kind"), nullable=False
     )
     website: Mapped[str | None] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    industry: Mapped[str | None] = mapped_column(String(80))
+    size: Mapped[str | None] = mapped_column(String(20))  # e.g. "1-10", "11-50"
+    location: Mapped[str | None] = mapped_column(String(120))
     verification_status: Mapped[VerificationStatus] = mapped_column(
         str_enum(VerificationStatus, "verification_status"),
         nullable=False,

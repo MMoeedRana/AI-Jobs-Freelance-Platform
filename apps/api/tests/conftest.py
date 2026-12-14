@@ -25,6 +25,11 @@ def migrated_db():
     cfg = Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini"))
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
+    import asyncio
+
+    from app.scripts.seed import main as seed
+
+    asyncio.run(seed(demo=False))  # skills taxonomy only; disposes its engine afterwards
     yield
 
 
@@ -43,3 +48,35 @@ async def client():
         await c.get("/api/v1/auth/csrf")
         c.headers["X-CSRF-Token"] = c.cookies.get("nv_csrf")
         yield c
+
+
+@pytest.fixture
+async def make_user():
+    """Factory: registers a fresh account and returns an authenticated client + its user JSON."""
+    import uuid
+
+    from app.main import app
+
+    clients: list[AsyncClient] = []
+
+    async def _make(account_type: str = "talent", org: str | None = None, name: str = "Test User"):
+        c = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+        clients.append(c)
+        await c.get("/api/v1/auth/csrf")
+        c.headers["X-CSRF-Token"] = c.cookies.get("nv_csrf")
+        payload = {
+            "full_name": name,
+            "email": f"u{uuid.uuid4().hex[:10]}@example.com",
+            "password": "correct-horse-42",
+            "account_type": account_type,
+            "accept_terms": True,
+        }
+        if org:
+            payload["organization_name"] = org
+        r = await c.post("/api/v1/auth/register", json=payload)
+        assert r.status_code == 201, r.text
+        return c, r.json()
+
+    yield _make
+    for c in clients:
+        await c.aclose()

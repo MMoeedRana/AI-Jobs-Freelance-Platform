@@ -1,5 +1,19 @@
 """Import every model so Base.metadata is complete for Alembic autogenerate."""
 
+from app.models.communication import (
+    Conversation,
+    ConversationParticipant,
+    Message,
+    Notification,
+)
+from app.models.freelance import (
+    BudgetType,
+    Project,
+    ProjectSkill,
+    ProjectStatus,
+    Proposal,
+    ProposalStatus,
+)
 from app.models.identity import (
     AccountType,
     AuthToken,
@@ -11,6 +25,14 @@ from app.models.identity import (
     UserSession,
 )
 from app.models.knowledge import EMBEDDING_DIM, KnowledgeChunk, KnowledgeDocument
+from app.models.marketplace import (
+    EmploymentType,
+    Job,
+    JobSkill,
+    JobStatus,
+    SavedJob,
+    Seniority,
+)
 from app.models.organization import (
     Organization,
     OrganizationKind,
@@ -19,24 +41,77 @@ from app.models.organization import (
     VerificationStatus,
 )
 from app.models.platform import AuditLog, LLMCall
+from app.models.profile import (
+    Availability,
+    Education,
+    Experience,
+    PayPeriod,
+    ProfileSkill,
+    ProfileVisibility,
+    Skill,
+    TalentProfile,
+    Workplace,
+)
+from app.models.recruitment import (
+    TERMINAL_STAGES,
+    Application,
+    ApplicationStage,
+    ApplicationStageEvent,
+    RecruiterNote,
+)
+from app.models.trust import Report, ReportReason, ReportStatus, ReportTarget
 
 __all__ = [
     "EMBEDDING_DIM",
+    "TERMINAL_STAGES",
     "AccountType",
+    "Application",
+    "ApplicationStage",
+    "ApplicationStageEvent",
     "AuditLog",
     "AuthToken",
+    "Availability",
+    "BudgetType",
     "ConsentType",
+    "Conversation",
+    "ConversationParticipant",
+    "Education",
+    "EmploymentType",
+    "Experience",
+    "Job",
+    "JobSkill",
+    "JobStatus",
     "KnowledgeChunk",
     "KnowledgeDocument",
     "LLMCall",
+    "Message",
+    "Notification",
     "OrgRole",
     "Organization",
     "OrganizationKind",
     "OrganizationMember",
+    "PayPeriod",
     "PlatformRole",
+    "ProfileSkill",
+    "ProfileVisibility",
+    "Project",
+    "ProjectSkill",
+    "ProjectStatus",
+    "Proposal",
+    "ProposalStatus",
+    "RecruiterNote",
+    "Report",
+    "ReportReason",
+    "ReportStatus",
+    "ReportTarget",
+    "SavedJob",
+    "Seniority",
+    "Skill",
+    "TalentProfile",
     "TokenPurpose",
     "User",
     "UserConsent",
     "UserSession",
     "VerificationStatus",
+    "Workplace",
 ]

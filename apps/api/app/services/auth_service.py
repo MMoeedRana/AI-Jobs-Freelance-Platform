@@ -55,7 +55,7 @@ class ClientContext:
     request_id: str | None
 
 
-def _slugify(name: str) -> str:
+def slugify_org(name: str) -> str:
     base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "workspace"
     return f"{base}-{secrets.token_hex(3)}"
 
@@ -100,7 +100,7 @@ async def register_user(db: AsyncSession, data: RegisterRequest, ctx: ClientCont
         org_name = data.organization_name or f"{data.full_name.split()[0]}'s workspace"
         org = Organization(
             name=org_name,
-            slug=_slugify(org_name),
+            slug=slugify_org(org_name),
             kind=OrganizationKind.HYBRID,
             created_by_id=user.id,
         )

@@ -1,47 +1,37 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import {
-  ArrowUpRight,
-  Bookmark,
-  CircleCheck,
-  ListChecks,
-  Loader2,
-  MapPin,
-  Search,
-  Send,
-  Sparkles,
-  Upload,
-  Users,
-} from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { motion } from "motion/react";
+import { ArrowUpRight, CircleCheck, Loader2, MapPin, Plus, Search, Send, Sparkles, Upload } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert } from "@/components/ui/field";
-import { SpotlightCard } from "@/components/motion/spotlight-card";
+import { Badge, EmptyState, ListSkeleton, Skeleton, StatTile } from "@/components/ui/kit";
+import { JobCard } from "@/components/market/jobs";
+import { OrgAvatar } from "@/components/market/shared";
 import { ApiError, authApi, systemApi, type AssistResponse, type Health, type ProviderStatus } from "@/lib/api";
 import { useUser } from "@/lib/auth-context";
+import { jobStatusLabel, plural, jobStatusTone, timeAgo } from "@/lib/format";
+import { marketApi } from "@/lib/market";
+import type { Job, Overview } from "@/lib/types";
+import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
+import { useWorkspace } from "@/components/hiring/workspace-context";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-
-/** Sample listings — clearly labelled. Real jobs arrive with the Phase 2 marketplace. */
-const sampleJobs = [
-  { company: "Indus Robotics", mono: "IR", tone: "from-ink to-ink-2", date: "Dec 12", title: "Senior UI Designer", tags: ["Full time", "Hybrid", "Senior"], pay: "PKR 450k – 600k / mo", applicants: 94, match: 92 },
-  { company: "Lumen Health", mono: "LH", tone: "from-dusk to-tide", date: "Dec 11", title: "Product Designer", tags: ["Part time", "Remote"], pay: "$30k – $48k / yr", applicants: 34, match: 88 },
-  { company: "Kestrel Labs", mono: "KL", tone: "from-ember to-peach", date: "Dec 10", title: "UX Researcher", tags: ["Full time", "Remote", "Mid level"], pay: "$60k – $85k / yr", applicants: 109, match: 81 },
-  { company: "Monsoon Studio", mono: "MS", tone: "from-peach to-dusk", date: "Dec 9", title: "Frontend Developer", tags: ["Contract", "On-site"], pay: "PKR 300k – 420k / mo", applicants: 98, match: 79 },
-  { company: "Orchard Analytics", mono: "OA", tone: "from-success to-tide", date: "Dec 8", title: "Data Visualisation Engineer", tags: ["Full time", "Hybrid"], pay: "$55k – $80k / yr", applicants: 41, match: 74 },
-  { company: "Atlas Freight", mono: "AF", tone: "from-tide to-ink", date: "Dec 6", title: "Customer Success Specialist", tags: ["Part time", "Shift-based"], pay: "$18 – $24 / hr", applicants: 24, match: 68 },
-];
+const ACTIVE_STAGES = ["applied", "in_review", "shortlisted", "interview", "offer"] as const;
 
 export function Dashboard() {
   const user = useUser();
   const params = useSearchParams();
+  const overview = useApi(user ? () => marketApi.overview() : null, [user?.id]);
   if (!user) return null;
   const first = user.full_name.split(" ")[0];
   const welcome = params.get("welcome") === "1";
   const org = user.organizations[0];
+  const employer = user.account_type === "employer";
+  const o = overview.data;
 
   return (
     <div className="space-y-5 md:space-y-6">
@@ -60,39 +50,131 @@ export function Dashboard() {
           animate={{ opacity: 1 }}
           transition={{ delay: 0.3, duration: 0.8 }}
         >
-          <li>{user.account_type === "employer" ? "Hiring workspace" : "Talent account"}</li>
-          {org && <li>{org.name} · {org.role}</li>}
-          <li>Profile completeness: arrives in Phase 2</li>
+          <li>{employer ? "Hiring workspace" : "Talent account"}</li>
+          {org && <li>{org.name} · {org.role.replace("_", " ")}</li>}
+          {!employer && o && (
+            <li>
+              Profile strength {o.profile_completeness}% ·{" "}
+              <Link href="/app/profile" className="text-ember-600 hover:underline">{o.profile_completeness < 100 ? "improve it" : "view"}</Link>
+            </li>
+          )}
         </motion.ul>
       </section>
 
       {!user.email_verified && <VerifyBanner />}
 
-      <SearchPanel />
+      {employer ? <EmployerOverview overview={o} /> : <TalentOverview overview={o} />}
 
       <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 lg:content-start">
-          <UploadCard />
+          {!employer && <UploadCard />}
           <AssistantCard />
-          <div className="sm:col-span-2 lg:col-span-1">
+          <div className={cn(!employer && "sm:col-span-2 lg:col-span-1")}>
             <StatusCard />
           </div>
         </div>
-        <section aria-labelledby="matches-title">
-          <div className="mb-3 flex items-end justify-between gap-3">
-            <h2 id="matches-title" className="text-[1.25rem] font-medium tracking-[-0.03em]">Recommended for you</h2>
-            <span className="rounded-full bg-surface px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-3 shadow-(--shadow-soft)">
-              Sample listings
-            </span>
-          </div>
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-            {sampleJobs.map((job, i) => (
-              <JobCard key={job.title} job={job} index={i} />
-            ))}
-          </ul>
-        </section>
+        {employer ? <EmployerJobs /> : <Recommended />}
       </div>
     </div>
+  );
+}
+
+function TalentOverview({ overview: o }: { overview: Overview | null }) {
+  const active = o ? ACTIVE_STAGES.reduce((n, s) => n + (o.applications[s] ?? 0), 0) : null;
+  const interviews = o ? (o.applications.interview ?? 0) + (o.applications.offer ?? 0) : null;
+  const proposals = o ? (o.proposals.submitted ?? 0) + (o.proposals.shortlisted ?? 0) : null;
+  return (
+    <>
+      <SearchPanel />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatTile index={0} tone="ink" label="Active applications" value={active ?? "–"} hint="Across all employers" href="/app/applications" />
+        <StatTile index={1} label="Interviews & offers" value={interviews ?? "–"} hint="Keep an eye on messages" href="/app/applications" />
+        <StatTile index={2} label="Open proposals" value={proposals ?? "–"} hint="Freelance pitches" href="/app/proposals" />
+        <StatTile index={3} label="Unread messages" value={o?.unread_messages ?? "–"} hint={`${o?.saved_jobs ?? 0} saved jobs`} href="/app/messages" />
+      </div>
+    </>
+  );
+}
+
+function EmployerOverview({ overview: o }: { overview: Overview | null }) {
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <ButtonLink href="/app/hiring/new" variant="ember" icon={<Plus className="h-4 w-4" />}>Post a job</ButtonLink>
+        <ButtonLink href="/app/client/new" variant="secondary" icon={<Plus className="h-4 w-4" />}>Post a project</ButtonLink>
+        <ButtonLink href="/app/workspace" variant="ghost">Invite your team</ButtonLink>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatTile index={0} tone="ink" label="New applicants" value={o?.new_applicants ?? "–"} hint="Waiting for a first look" href="/app/hiring" />
+        <StatTile index={1} label="Live jobs" value={o?.open_jobs ?? "–"} href="/app/hiring" />
+        <StatTile index={2} label="Open projects" value={o?.open_projects ?? "–"} href="/app/client" />
+        <StatTile index={3} label="New proposals" value={o?.pending_proposals ?? "–"} hint={`${o?.unread_messages ?? 0} unread messages`} href="/app/client" />
+      </div>
+    </>
+  );
+}
+
+function Recommended() {
+  const profile = useApi(() => marketApi.profile(), []);
+  const slugs = profile.data?.skills.map((s) => s.slug) ?? [];
+  const ready = profile.data !== null || profile.error !== null;
+  const jobs = useApi(ready ? () => marketApi.searchJobs({ skills: slugs.slice(0, 10), limit: 6 }) : null, [ready, slugs.join(",")]);
+  const fallback = useApi(jobs.data && jobs.data.items.length === 0 ? () => marketApi.searchJobs({ sort: "newest", limit: 6 }) : null, [jobs.data?.items.length === 0]);
+  const list: Job[] = jobs.data?.items.length ? jobs.data.items : fallback.data?.items ?? [];
+  const personalised = !!jobs.data?.items.length && slugs.length > 0;
+  return (
+    <section aria-labelledby="matches-title">
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <div>
+          <h2 id="matches-title" className="text-[1.25rem] font-medium tracking-[-0.03em]">{personalised ? "Matched to your skills" : "Latest jobs"}</h2>
+          <p className="text-[12.5px] text-ink-3">{personalised ? "Jobs that require skills on your profile." : slugs.length ? "No exact skill matches yet — here's what's new." : "Add skills to your profile for personalised matches."}</p>
+        </div>
+        <Link href="/app/jobs" className="inline-flex items-center gap-1 text-[13px] font-medium text-ember-600 hover:underline">All jobs <ArrowUpRight className="h-3.5 w-3.5" /></Link>
+      </div>
+      {!jobs.data && !jobs.error ? (
+        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-64 rounded-[26px]" />)}</div>
+      ) : list.length === 0 ? (
+        <EmptyState icon={<Search className="h-5 w-5" />} title="No jobs published yet" body="As employers publish roles, the best matches for you appear here." />
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          {list.map((job, i) => <JobCard key={job.id} job={job} index={i} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function EmployerJobs() {
+  const ws = useWorkspace();
+  const jobs = useApi(ws ? () => marketApi.orgJobs(ws.id) : null, [ws?.id]);
+  const items = (jobs.data ?? []).filter((j) => j.status !== "closed").slice(0, 6);
+  return (
+    <section aria-labelledby="roles-title">
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <h2 id="roles-title" className="text-[1.25rem] font-medium tracking-[-0.03em]">Your roles</h2>
+        <Link href="/app/hiring" className="inline-flex items-center gap-1 text-[13px] font-medium text-ember-600 hover:underline">Hiring <ArrowUpRight className="h-3.5 w-3.5" /></Link>
+      </div>
+      {!jobs.data ? (
+        <ListSkeleton rows={3} />
+      ) : items.length === 0 ? (
+        <EmptyState icon={<Send className="h-5 w-5" />} title="Post your first role" body="Drafts stay private until you publish. Clear pay ranges attract better applicants." action={<ButtonLink href="/app/hiring/new">Post a job</ButtonLink>} />
+      ) : (
+        <ul className="space-y-3">
+          {items.map((j, i) => (
+            <motion.li key={j.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, ease: EASE, duration: 0.6 }}>
+              <Link href={`/app/hiring/${j.id}`} className="group flex items-center gap-4 rounded-[22px] border border-line bg-surface p-4 shadow-(--shadow-soft) transition-[transform,box-shadow] duration-500 hover:-translate-y-0.5 hover:shadow-(--shadow-lift)">
+                <OrgAvatar org={j.organization} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-medium">{j.title}</p>
+                  <p className="text-[12.5px] text-ink-3">{plural(j.applicant_count ?? 0, "applicant")} · {j.stage_counts?.applied ?? 0} new · updated {timeAgo(j.created_at)}</p>
+                </div>
+                <Badge tone={jobStatusTone[j.status]} dot>{jobStatusLabel[j.status]}</Badge>
+              </Link>
+            </motion.li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -124,27 +206,29 @@ function VerifyBanner() {
 }
 
 function SearchPanel() {
-  const fields = [
-    { label: "Job title / keywords", placeholder: "e.g. UI Designer, Backend Developer", icon: Search },
-    { label: "Location", placeholder: "e.g. Remote, Lahore, Berlin", icon: MapPin },
-  ];
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [loc, setLoc] = useState("");
+  const [workplace, setWorkplace] = useState("");
+  const [seniority, setSeniority] = useState("");
   return (
     <form
       role="search"
-      onSubmit={(e) => e.preventDefault()}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const sp = new URLSearchParams();
+        if (q.trim()) sp.set("q", q.trim());
+        if (loc.trim()) sp.set("location", loc.trim());
+        if (workplace) sp.set("workplace", workplace);
+        if (seniority) sp.set("seniority", seniority);
+        router.push(`/app/jobs${sp.size ? `?${sp}` : ""}`);
+      }}
       className="grid gap-3 rounded-[28px] border border-line bg-surface p-4 shadow-(--shadow-soft) sm:grid-cols-2 md:p-5 xl:grid-cols-[1.3fr_1.1fr_1fr_1fr_auto] xl:items-end"
     >
-      {fields.map((f) => (
-        <label key={f.label} className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-ink-2">{f.label}</span>
-          <span className="relative block">
-            <f.icon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4" />
-            <input placeholder={f.placeholder} className="h-12 w-full rounded-2xl border border-transparent bg-surface-2 pl-10 pr-3 text-[14px] outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 focus:border-ember focus:bg-surface focus:shadow-[0_0_0_4px_rgb(255_95_46/0.12)]" />
-          </span>
-        </label>
-      ))}
-      <SelectField label="Experience level" options={["Any level", "Entry", "Mid", "Senior", "Lead"]} />
-      <SelectField label="Job type" options={["Any type", "Full time", "Part time", "Contract", "Freelance", "Internship"]} />
+      <InputWithIcon label="Job title / keywords" placeholder="e.g. UI Designer, Python" icon={Search} value={q} onChange={setQ} />
+      <InputWithIcon label="Location" placeholder="e.g. Lahore, Berlin" icon={MapPin} value={loc} onChange={setLoc} />
+      <MiniSelect label="Workplace" value={workplace} onChange={setWorkplace} options={[["", "Any workplace"], ["remote", "Remote"], ["hybrid", "Hybrid"], ["onsite", "On-site"]]} />
+      <MiniSelect label="Experience level" value={seniority} onChange={setSeniority} options={[["", "Any level"], ["junior", "Junior"], ["mid", "Mid level"], ["senior", "Senior"], ["lead", "Lead"]]} />
       <Button type="submit" size="lg" className="h-12 sm:col-span-2 xl:col-span-1 xl:px-8" icon={<Search className="h-4 w-4" />}>
         Search
       </Button>
@@ -152,89 +236,28 @@ function SearchPanel() {
   );
 }
 
-function SelectField({ label, options }: { label: string; options: string[] }) {
+function InputWithIcon({ label, placeholder, icon: Icon, value, onChange }: { label: string; placeholder: string; icon: typeof Search; value: string; onChange: (v: string) => void }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-[13px] font-medium text-ink-2">{label}</span>
-      <select className="h-12 w-full appearance-none rounded-2xl border border-transparent bg-surface-2 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23857b70%22 stroke-width=%222%22><path d=%22m7 15 5 5 5-5M7 9l5-5 5 5%22/></svg>')] bg-[length:14px] bg-[right_14px_center] bg-no-repeat px-3.5 text-[14px] outline-none transition-[border-color,box-shadow] focus:border-ember focus:shadow-[0_0_0_4px_rgb(255_95_46/0.12)]">
-        {options.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
-      </select>
+      <span className="relative block">
+        <Icon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4" />
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="h-12 w-full rounded-2xl border border-transparent bg-surface-2 pl-10 pr-3 text-[14px] outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 focus:border-ember focus:bg-surface focus:shadow-[0_0_0_4px_rgb(255_95_46/0.12)]" />
+      </span>
     </label>
   );
 }
 
-function JobCard({ job, index }: { job: (typeof sampleJobs)[number]; index: number }) {
-  const [saved, setSaved] = useState(false);
+function MiniSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
-    <motion.li
-      initial={{ opacity: 0, y: 24, filter: "blur(6px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-      transition={{ duration: 0.8, ease: EASE, delay: 0.15 + index * 0.06 }}
-    >
-      <SpotlightCard
-        tilt={4}
-        as="article"
-        className="group/job flex h-full flex-col rounded-[26px] border border-line bg-surface p-5 shadow-(--shadow-soft) transition-[background-color,color,box-shadow,transform] duration-700 ease-(--ease-silk) hover:bg-ink hover:text-surface hover:shadow-(--shadow-ink)"
-      >
-        <div className="flex items-center gap-3">
-          <span className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br text-[13px] font-semibold text-white", job.tone)}>
-            {job.mono}
-          </span>
-          <span className="rounded-full border border-line-strong px-3 py-1 text-[12px] transition-colors duration-700 group-hover/job:border-white/15 group-hover/job:bg-surface group-hover/job:text-ink">
-            {job.date}
-          </span>
-          <button
-            type="button"
-            onClick={() => setSaved((s) => !s)}
-            aria-pressed={saved}
-            aria-label={saved ? `Remove ${job.title} from saved` : `Save ${job.title}`}
-            className={cn(
-              "relative ml-auto grid h-11 w-11 place-items-center rounded-full border transition-colors duration-500",
-              saved ? "border-ember bg-ember text-white" : "border-line-strong group-hover/job:border-white/20 group-hover/job:bg-surface group-hover/job:text-ink",
-            )}
-          >
-            <motion.span key={String(saved)} initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}>
-              <Bookmark className="h-4 w-4" fill={saved ? "currentColor" : "none"} />
-            </motion.span>
-            <AnimatePresence>
-              {saved &&
-                [0, 1, 2, 3, 4, 5].map((i) => (
-                  <motion.span
-                    key={i}
-                    className="absolute h-1.5 w-1.5 rounded-full bg-ember"
-                    initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
-                    animate={{ x: Math.cos((i / 6) * Math.PI * 2) * 26, y: Math.sin((i / 6) * Math.PI * 2) * 26, opacity: 0, scale: 0.3 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.6, ease: EASE }}
-                  />
-                ))}
-            </AnimatePresence>
-          </button>
-        </div>
-        <p className="mt-5 flex items-center gap-1.5 text-[14px] font-medium">
-          {job.company}
-          <span className="rounded-full bg-surface-2 px-1.5 py-px font-mono text-[9.5px] uppercase tracking-wider text-ink-3 transition-colors duration-700 group-hover/job:bg-white/10 group-hover/job:text-surface/70">
-            sample
-          </span>
-        </p>
-        <h3 className="mt-1.5 text-[1.3rem] font-medium leading-tight tracking-[-0.03em]">{job.title}</h3>
-        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-ink-3 transition-colors duration-700 group-hover/job:text-surface/60">
-          {job.tags.map((t) => (
-            <span key={t}>{t}</span>
-          ))}
-        </p>
-        <p className="mt-1 text-[13px] text-ink-3 transition-colors duration-700 group-hover/job:text-surface/60">{job.pay}</p>
-        <div className="mt-auto flex items-center gap-4 pt-5 text-[13px]">
-          <span className="flex items-center gap-1.5" title="Applicants"><Users className="h-4 w-4 opacity-60" /> {job.applicants}</span>
-          <span className="flex items-center gap-1.5" title="Skill match"><ListChecks className="h-4 w-4 opacity-60" /> {job.match}%</span>
-          <span className="ml-auto inline-flex h-10 items-center gap-1 rounded-full bg-ink px-4 text-[13px] font-medium text-surface transition-colors duration-700 group-hover/job:bg-surface group-hover/job:text-ink">
-            Details <ArrowUpRight className="h-3.5 w-3.5" />
-          </span>
-        </div>
-      </SpotlightCard>
-    </motion.li>
+    <label className="block">
+      <span className="mb-1.5 block text-[13px] font-medium text-ink-2">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="h-12 w-full appearance-none rounded-2xl border border-transparent bg-surface-2 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23857b70%22 stroke-width=%222%22><path d=%22m7 15 5 5 5-5M7 9l5-5 5 5%22/></svg>')] bg-[length:14px] bg-[right_14px_center] bg-no-repeat px-3.5 text-[14px] outline-none transition-[border-color,box-shadow] focus:border-ember focus:shadow-[0_0_0_4px_rgb(255_95_46/0.12)]">
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>{l}</option>
+        ))}
+      </select>
+    </label>
   );
 }
 

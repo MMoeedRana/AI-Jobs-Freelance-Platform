@@ -1,8 +1,29 @@
 from fastapi import APIRouter
 
-from app.api.v1 import ai, auth, health
+from app.api.v1 import (
+    ai,
+    applications,
+    auth,
+    health,
+    jobs,
+    messaging,
+    moderation,
+    organizations,
+    profiles,
+    projects,
+)
 
 api_router = APIRouter()
-api_router.include_router(health.router)
-api_router.include_router(auth.router)
-api_router.include_router(ai.router)
+for module in (
+    health,
+    auth,
+    profiles,
+    organizations,
+    jobs,
+    applications,
+    projects,
+    messaging,
+    moderation,
+    ai,
+):
+    api_router.include_router(module.router)

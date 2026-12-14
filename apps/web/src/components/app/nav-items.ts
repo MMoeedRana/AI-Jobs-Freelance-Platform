@@ -1,27 +1,98 @@
 import {
   Bookmark,
   Briefcase,
+  Building2,
+  Compass,
   FileText,
   Handshake,
   LayoutGrid,
+  type LucideIcon,
   MessageSquare,
   Mic,
+  Send,
   Settings,
-  Compass,
+  ShieldCheck,
+  UserRound,
+  Users,
 } from "lucide-react";
+import type { User } from "@/lib/api";
 
-export const appNav = [
-  { href: "/app", label: "Dashboard", short: "Home", icon: LayoutGrid, mobile: true },
-  { href: "/app/jobs", label: "Find jobs", short: "Jobs", icon: Briefcase, mobile: true },
-  { href: "/app/projects", label: "Freelance projects", short: "Projects", icon: Handshake, mobile: true },
-  { href: "/app/cv", label: "AI CV analysis", short: "CV", icon: FileText, mobile: true },
-  { href: "/app/interview", label: "Mock interview", short: "Interview", icon: Mic, mobile: false },
-  { href: "/app/coach", label: "Career coach", short: "Coach", icon: Compass, mobile: false },
-  { href: "/app/saved", label: "Saved", short: "Saved", icon: Bookmark, mobile: false },
-  { href: "/app/messages", label: "Messages", short: "Inbox", icon: MessageSquare, mobile: true },
-  { href: "/app/settings", label: "Settings", short: "Settings", icon: Settings, mobile: false },
-] as const;
+export interface NavItem {
+  href: string;
+  label: string;
+  short: string;
+  icon: LucideIcon;
+  mobile?: boolean;
+  badge?: "messages";
+}
+export interface NavSection {
+  label: string;
+  items: NavItem[];
+}
+
+const dashboard: NavItem = { href: "/app", label: "Dashboard", short: "Home", icon: LayoutGrid, mobile: true };
+const messages: NavItem = { href: "/app/messages", label: "Messages", short: "Inbox", icon: MessageSquare, mobile: true, badge: "messages" };
+const settings: NavItem = { href: "/app/settings", label: "Settings", short: "Settings", icon: Settings };
+
+const talentSections: NavSection[] = [
+  {
+    label: "Discover",
+    items: [
+      dashboard,
+      { href: "/app/jobs", label: "Find jobs", short: "Jobs", icon: Briefcase, mobile: true },
+      { href: "/app/projects", label: "Freelance projects", short: "Projects", icon: Handshake, mobile: true },
+    ],
+  },
+  {
+    label: "Track",
+    items: [
+      { href: "/app/applications", label: "Applications", short: "Applied", icon: FileText, mobile: true },
+      { href: "/app/proposals", label: "Proposals", short: "Proposals", icon: Send },
+      { href: "/app/saved", label: "Saved jobs", short: "Saved", icon: Bookmark },
+      messages,
+    ],
+  },
+  {
+    label: "Grow · AI",
+    items: [
+      { href: "/app/cv", label: "AI CV analysis", short: "CV", icon: FileText },
+      { href: "/app/interview", label: "Mock interview", short: "Interview", icon: Mic },
+      { href: "/app/coach", label: "Career coach", short: "Coach", icon: Compass },
+    ],
+  },
+];
+
+const workspaceItems: NavItem[] = [
+  { href: "/app/hiring", label: "Hiring", short: "Hiring", icon: Users, mobile: true },
+  { href: "/app/client", label: "Client projects", short: "Projects", icon: Handshake, mobile: true },
+  { href: "/app/workspace", label: "Workspace & team", short: "Team", icon: Building2, mobile: true },
+];
+
+export function navFor(user: User | null): NavSection[] {
+  const staff = user && ["moderator", "admin"].includes(user.platform_role);
+  const account: NavSection = {
+    label: "Account",
+    items: [
+      ...(user?.account_type !== "employer" ? [{ href: "/app/profile", label: "My profile", short: "Profile", icon: UserRound }] : []),
+      ...(staff ? [{ href: "/app/admin", label: "Moderation", short: "Admin", icon: ShieldCheck }] : []),
+      settings,
+    ],
+  };
+  if (user?.account_type === "employer") {
+    return [{ label: "Workspace", items: [dashboard, ...workspaceItems, messages] }, account];
+  }
+  const sections = [...talentSections];
+  if (user?.organizations.length) sections.splice(2, 0, { label: "Your workspace", items: workspaceItems.map((i) => ({ ...i, mobile: false })) });
+  return [...sections, account];
+}
+
+export function mobileNav(user: User | null): NavItem[] {
+  return navFor(user)
+    .flatMap((s) => s.items)
+    .filter((i) => i.mobile)
+    .slice(0, 5);
+}
 
 export function isActive(pathname: string, href: string) {
-  return href === "/app" ? pathname === "/app" : pathname.startsWith(href);
+  return href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`);
 }

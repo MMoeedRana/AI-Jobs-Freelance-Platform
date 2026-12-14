@@ -3,7 +3,7 @@
 > **Working title.** A multi-tenant recruitment + freelance marketplace with explainable matching,
 > CV intelligence and human-approved AI workflows. Built from the *Product Master Blueprint*.
 
-**Status: Phase 1 — Product Foundation & Architecture ✅**
+**Status: Phase 2 — Core Marketplace & Workflows ✅** (Phase 1 foundation ✅)
 
 | Layer | Technology |
 |---|---|
@@ -45,6 +45,7 @@ cd apps/api
 uv venv && uv pip install -r pyproject.toml --group dev
 cp .env.example .env                       # point DATABASE_URL at Neon or local Postgres
 .venv/bin/alembic upgrade head
+.venv/bin/python -m app.scripts.seed            # skills taxonomy (add --demo for labelled sample listings)
 .venv/bin/uvicorn app.main:app --reload --port 8000
 .venv/bin/celery -A app.worker.celery_app worker -Q default,ai -l INFO   # separate terminal
 
@@ -86,9 +87,32 @@ cd apps/web && npm run typecheck && npm run lint && npm run build
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Foundation: design system, landing, auth, app shell, DB + migrations, pgvector, AI router, Celery, CI, docs | ✅ |
-| 2 | Core marketplace: profiles, orgs, jobs, projects, search, applications, proposals, messaging, admin | next |
-| 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, scikit-learn baseline | |
+| 2 | Core marketplace: profiles, orgs, jobs, projects, search, applications, proposals, messaging, admin | ✅ |
+| 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, scikit-learn baseline | next |
 | 4 | Agentic AI & RAG: LangGraph workflows, copilots, citations, approvals, evaluations | |
 | 5 | Production readiness & launch | |
+
+## Phase 2 — what's in it
+
+Every journey below works end to end **without AI**. Authorization is org-scoped and object-level on
+the server: someone outside a workspace gets `404`, never a hint that the record exists.
+
+| Area | API (`/api/v1`) | Web (`/app`) |
+|---|---|---|
+| Talent profile | `GET/PUT /me/profile`, `/me/experiences`, `/me/educations`, `/skills?q=`, `/talent/{id}` | `/profile`, `/talent/[id]` |
+| Workspaces | `/orgs`, `/orgs/{id}`, `/orgs/{id}/members` (owner/admin/recruiter/client_manager/analyst) | `/workspace` |
+| Jobs | `GET /jobs` (full-text + filters, cursor pages), `/jobs/{id}`, `/jobs/{id}/save`, `/orgs/{id}/jobs`, `/jobs/{id}/publish`, `/jobs/{id}/status` | `/jobs`, `/jobs/[id]`, `/saved`, `/hiring`, `/hiring/new`, `/hiring/[id]` |
+| Applications | `POST /jobs/{id}/applications`, `/me/applications`, `/applications/{id}/withdraw`, `/applications/{id}/stage`, `/applications/{id}/notes` | `/applications`, drag-and-drop pipeline in `/hiring/[id]` |
+| Freelance | `GET /projects`, `/orgs/{id}/projects`, `/projects/{id}/proposals`, `/me/proposals`, `/proposals/{id}/decision` | `/projects`, `/proposals`, `/client`, `/client/[id]` |
+| Messaging | `/conversations`, `/conversations/{id}/messages`, `/notifications`, `/notifications/unread-count` | `/messages`, notification bell |
+| Trust & safety | `POST /reports`, `/admin/review-queue`, `/admin/{jobs\|projects}/{id}/review`, `/admin/reports` | `/admin` (moderator/admin) |
+
+- **Listing quality gate:** listings asking candidates for fees, gift cards or crypto, pushing them off-platform, or making
+  unrealistic pay claims go to `pending_review` instead of going live. Softer issues come back as warnings.
+- **Skill match** is a transparent score: the share of required skills on your profile, with an explanation, never a black box.
+- **Money** is `NUMERIC` in the database and serialized as a string.
+- **Audit log** records every status change, stage move, membership change and moderation decision.
+- **Demo data** (`seed --demo`) is flagged `is_demo` and shown with a "Sample" badge. It is refused in production.
+- **Staff roles:** `python -m app.scripts.set_role you@example.com moderator` (or `admin`).
 
 See `docs/` for architecture, ADRs, the design system and the ERD.
