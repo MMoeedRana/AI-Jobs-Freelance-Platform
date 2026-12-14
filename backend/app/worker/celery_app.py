@@ -25,6 +25,10 @@ celery_app.conf.update(
     task_soft_time_limit=240,
     result_expires=3600,
     broker_connection_retry_on_startup=True,
-    task_routes={"ai.*": {"queue": "ai"}, "system.*": {"queue": "default"}},
+    task_routes={
+        "ai.*": {"queue": "ai"},
+        "system.*": {"queue": "default"},
+        "documents.*": {"queue": "default"},
+    },
     task_default_queue="default",
 )

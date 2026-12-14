@@ -108,6 +108,28 @@ class Settings(BaseSettings):
     rate_limit_auth: tuple[int, int] = (10, 60)
     rate_limit_ai: tuple[int, int] = (20, 60)
     rate_limit_write: tuple[int, int] = (60, 60)  # applications, proposals, messages, reports
+    rate_limit_upload: tuple[int, int] = (10, 3600)
+
+    # Documents (Phase 3)
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_dir: str = "var/storage"  # local backend; relative to the working directory
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = (
+        None  # e.g. Cloudflare R2: https://<account>.r2.cloudflarestorage.com
+    )
+    s3_region: str = "auto"
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
+    signed_url_ttl_seconds: int = 300
+    upload_max_bytes: int = 10 * 1024 * 1024
+    upload_max_pages: int = 15
+    max_documents_per_user: int = 10
+    # "celery" hands processing to the worker; "inline" runs it in the API process after the
+    # response (tests, and local dev without a worker).
+    document_processing: Literal["celery", "inline"] = "celery"
+    ocr_languages: str = "eng"
+    clamav_host: str | None = None  # clamd over TCP; when unset only structural checks run
+    clamav_port: int = 3310
 
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:

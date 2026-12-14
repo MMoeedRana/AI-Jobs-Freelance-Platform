@@ -313,6 +313,7 @@ class StatusChange(BaseModel):
 
 class ApplyIn(BaseModel):
     cover_letter: str | None = Field(default=None, max_length=6000)
+    resume_document_id: uuid.UUID | None = None  # one of my ready CVs; None sends no file
     share_profile_consent: bool
 
     @field_validator("share_profile_consent")
@@ -360,10 +361,16 @@ class JobBrief(BaseModel):
     organization: OrgPublic
 
 
+class ResumeRef(BaseModel):
+    id: uuid.UUID | None  # None once the candidate has deleted the file
+    label: str
+
+
 class ApplicationOut(BaseModel):
     id: uuid.UUID
     stage: str
     cover_letter: str | None
+    resume: ResumeRef | None = None
     created_at: datetime
     stage_changed_at: datetime
     job: JobBrief

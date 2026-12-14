@@ -14,7 +14,7 @@ import { errorMessage, useApi } from "@/lib/use-api";
 import { cn, initials } from "@/lib/utils";
 
 /** Poll while the tab is visible. */
-function usePoll(fn: () => void, ms: number, enabled = true) {
+export function usePoll(fn: () => void, ms: number, enabled = true) {
   const ref = useRef(fn);
   useEffect(() => {
     ref.current = fn;

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main, "phase-*", "claude/**"]
   pull_request:
 
 jobs:
@@ -20,6 +20,8 @@ jobs:
         ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v4
+      - name: OCR engine (scanned-CV tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
       - uses: astral-sh/setup-uv@v6
       - run: uv venv -p 3.13 && uv pip install -r pyproject.toml --group dev
       - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .

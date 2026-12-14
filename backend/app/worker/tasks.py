@@ -34,3 +34,18 @@ def embed_texts(self, texts: list[str]) -> dict:
         "dimensions": result.dimensions,
         "count": len(result.vectors),
     }
+
+
+@celery_app.task(name="documents.process", acks_late=True, max_retries=0)
+def process_document(document_id: str) -> str | None:
+    """Scan, extract (OCR when needed) and parse an uploaded document.
+
+    Failures are recorded on the document, which the user can reprocess, so the task itself never
+    retries.
+    """
+    import uuid
+
+    from app.documents.pipeline import process_standalone
+
+    status = asyncio.run(process_standalone(uuid.UUID(document_id)))
+    return status.value if status else None

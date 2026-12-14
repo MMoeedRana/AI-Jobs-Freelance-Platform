@@ -1,6 +1,11 @@
-import { api } from "@/lib/api";
+import { api, uploadWithProgress } from "@/lib/api";
 import type {
   Application,
+  ApplyResult,
+  DocumentDetail,
+  DocumentSummary,
+  EntityValue,
+  ExtractedEntity,
   ChatMessage,
   Conversation,
   Education,
@@ -64,7 +69,7 @@ export const marketApi = {
   setJobStatus: (id: string, status: string, reason?: string) => post<Job>(`/jobs/${id}/status`, { status, reason }),
 
   // Applications
-  apply: (jobId: string, body: { cover_letter: string | null; share_profile_consent: boolean }) =>
+  apply: (jobId: string, body: { cover_letter: string | null; share_profile_consent: boolean; resume_document_id?: string | null }) =>
     post<Application>(`/jobs/${jobId}/applications`, body),
   myApplications: () => api<Application[]>("/me/applications"),
   application: (id: string) => api<Application>(`/applications/${id}`),
@@ -122,4 +127,26 @@ export const marketApi = {
   reviewQueue: () => api<ReviewItem[]>("/admin/review-queue"),
   review: (kind: "jobs" | "projects", id: string, decision: "approve" | "reject", note?: string) =>
     post<{ id: string; status: string }>(`/admin/${kind}/${id}/review`, { decision, note }),
+
+  // Documents
+  documents: () => api<DocumentSummary[]>("/documents"),
+  document: (id: string) => api<DocumentDetail>(`/documents/${id}`),
+  uploadDocument: (file: File, label: string | null, onProgress?: (f: number) => void) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("processing_consent", "true");
+    if (label) form.append("label", label);
+    return uploadWithProgress<DocumentSummary>("/documents", form, onProgress);
+  },
+  updateDocument: (id: string, body: { label?: string; is_primary?: boolean }) =>
+    api<DocumentSummary>(`/documents/${id}`, { method: "PATCH", body }),
+  deleteDocument: (id: string) => api<null>(`/documents/${id}`, { method: "DELETE" }),
+  reprocessDocument: (id: string) => post<DocumentSummary>(`/documents/${id}/reprocess`),
+  reviewEntity: (docId: string, entityId: string, body: { status: "pending" | "accepted" | "rejected"; value?: EntityValue }) =>
+    api<ExtractedEntity>(`/documents/${docId}/entities/${entityId}`, { method: "PATCH", body }),
+  reviewAll: (docId: string, body: { status: "accepted" | "rejected" | "pending"; min_confidence?: number; entity_types?: string[] }) =>
+    post<DocumentDetail>(`/documents/${docId}/entities/review`, body),
+  applyDocument: (docId: string) => post<ApplyResult>(`/documents/${docId}/apply`),
+  documentFileUrl: (id: string) => `/api/v1/documents/${id}/file`,
+  applicationResumeUrl: (applicationId: string) => `/api/v1/applications/${applicationId}/resume`,
 };

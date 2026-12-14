@@ -18,3 +18,5 @@ next-env.d.ts
 .DS_Store
 *.log
 dump.rdb
+# local document storage
+var/

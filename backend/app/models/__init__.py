@@ -6,6 +6,19 @@ from app.models.communication import (
     Message,
     Notification,
 )
+from app.models.document import (
+    Document,
+    DocumentConsent,
+    DocumentKind,
+    DocumentProcessingJob,
+    DocumentStatus,
+    EntityStatus,
+    EntityType,
+    ExtractedEntity,
+    JobRunStatus,
+    ParsedResumeSection,
+    ScanStatus,
+)
 from app.models.freelance import (
     BudgetType,
     Project,
@@ -62,6 +75,17 @@ from app.models.recruitment import (
 from app.models.trust import Report, ReportReason, ReportStatus, ReportTarget
 
 __all__ = [
+    "ScanStatus",
+    "ParsedResumeSection",
+    "JobRunStatus",
+    "ExtractedEntity",
+    "EntityType",
+    "EntityStatus",
+    "DocumentStatus",
+    "DocumentProcessingJob",
+    "DocumentKind",
+    "DocumentConsent",
+    "Document",
     "EMBEDDING_DIM",
     "TERMINAL_STAGES",
     "AccountType",

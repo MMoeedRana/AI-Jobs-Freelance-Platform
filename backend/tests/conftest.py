@@ -9,8 +9,14 @@ os.environ["DATABASE_URL"] = os.environ.get(
 )
 os.environ["MIGRATION_DATABASE_URL"] = ""
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
-for key in ("GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+for key in ("GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CLAMAV_HOST"):
     os.environ[key] = ""
+# Documents: process in-process after the response, and store files in a throwaway folder.
+import tempfile  # noqa: E402
+
+os.environ["DOCUMENT_PROCESSING"] = "inline"
+os.environ["STORAGE_BACKEND"] = "local"
+os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="nuvra-test-storage-")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

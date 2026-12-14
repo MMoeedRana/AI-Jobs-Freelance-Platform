@@ -97,7 +97,7 @@ function readCookie(name: string) {
 }
 
 let csrfPromise: Promise<string> | null = null;
-async function csrfToken(): Promise<string> {
+export async function csrfToken(): Promise<string> {
   const existing = readCookie("nv_csrf");
   if (existing) return existing;
   csrfPromise ??= fetch(`${BASE}/auth/csrf`, { credentials: "same-origin" })
@@ -125,7 +125,8 @@ export async function api<T>(
   retried = false,
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (UNSAFE.has(method)) headers["X-CSRF-Token"] = await csrfToken();
 
   let res: Response;
@@ -133,7 +134,7 @@ export async function api<T>(
     res = await fetch(`${BASE}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       credentials: "same-origin",
       signal,
     });
@@ -196,3 +197,43 @@ export const systemApi = {
   providers: () => api<ProviderStatus[]>("/ai/providers"),
   assist: (prompt: string) => api<AssistResponse>("/ai/assist", { method: "POST", body: { prompt } }),
 };
+
+/**
+ * Multipart upload with progress (fetch can't report upload progress). Same CSRF + error envelope
+ * as api(); on an expired access token it refreshes once and retries.
+ */
+export async function uploadWithProgress<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (fraction: number) => void,
+  retried = false,
+): Promise<T> {
+  const token = await csrfToken();
+  const result = await new Promise<{ status: number; data: unknown }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${BASE}${path}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("X-CSRF-Token", token);
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onload = () => {
+      let data: unknown = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+      resolve({ status: xhr.status, data });
+    };
+    xhr.onerror = () => reject(new ApiError("We couldn't reach the server. Check your connection and try again.", 0, "network_error"));
+    xhr.send(form);
+  });
+  if (result.status === 401 && !retried && (await refreshSession())) {
+    return uploadWithProgress<T>(path, form, onProgress, true);
+  }
+  if (result.status < 200 || result.status >= 300) {
+    const e = (result.data as { error?: { message?: string; code?: string; details?: unknown; request_id?: string } } | null)?.error;
+    throw new ApiError(e?.message ?? "Upload failed.", result.status, e?.code ?? "http_error", e?.details, e?.request_id);
+  }
+  return result.data as T;
+}

@@ -140,6 +140,8 @@ export interface Application {
   id: string;
   stage: Stage;
   cover_letter: string | null;
+  /** The CV version sent. id is null once the candidate has deleted the file. */
+  resume: { id: string | null; label: string } | null;
   created_at: string;
   stage_changed_at: string;
   job: { id: string; title: string; status: JobStatus; organization: OrgPublic };
@@ -308,4 +310,105 @@ export interface Overview {
   pending_proposals: number | null;
   open_reports: number | null;
   review_queue: number | null;
+}
+
+// ── Documents (Phase 3) ───────────────────────────────────────────────────────
+
+export type DocumentStatus = "uploaded" | "processing" | "ready" | "quarantined" | "failed";
+export type EntityType =
+  | "name"
+  | "email"
+  | "phone"
+  | "location"
+  | "link"
+  | "headline"
+  | "summary"
+  | "skill"
+  | "experience"
+  | "education"
+  | "years_experience";
+export type EntityStatus = "pending" | "accepted" | "edited" | "rejected" | "applied";
+
+export interface PageInfo {
+  page: number;
+  method: "text" | "ocr" | "docx";
+  chars: number;
+  ocr_confidence: number | null;
+  quality: { width?: number; height?: number; sharpness?: number; contrast?: number; skew_degrees?: number };
+  flags: string[];
+}
+
+export interface EntityCounts {
+  total: number;
+  pending: number;
+  accepted: number;
+  rejected: number;
+  applied: number;
+}
+
+export interface DocumentSummary {
+  id: string;
+  label: string;
+  is_primary: boolean;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  status: DocumentStatus;
+  scan_status: "pending" | "clean" | "infected";
+  error_code: string | null;
+  error_message: string | null;
+  page_count: number | null;
+  pages: PageInfo[];
+  counts: EntityCounts;
+  created_at: string;
+  processed_at: string | null;
+}
+
+export interface ParsedSection {
+  id: string;
+  kind: string;
+  heading: string | null;
+  content: string;
+  page: number | null;
+}
+
+/** Values by type: name{name} email{email} phone{phone} location{location} link{kind,url} headline{headline}
+ * summary{summary} skill{name,skill_id,mentions} experience{title,company,location,start,end,current,description}
+ * education{institution,degree,field,start_year,end_year} years_experience{years,basis} */
+export type EntityValue = Record<string, string | number | boolean | null>;
+
+export interface ExtractedEntity {
+  id: string;
+  entity_type: EntityType;
+  value: EntityValue;
+  corrected_value: EntityValue | null;
+  evidence: string | null;
+  confidence: number;
+  page: number | null;
+  status: EntityStatus;
+  section_id: string | null;
+}
+
+export interface ProcessingRun {
+  id: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  attempt: number;
+  error_code: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  metrics: Record<string, unknown>;
+}
+
+export interface DocumentDetail extends DocumentSummary {
+  scan_engine: string | null;
+  scan_findings: string[];
+  parser_version: string | null;
+  sections: ParsedSection[];
+  entities: ExtractedEntity[];
+  runs: ProcessingRun[];
+}
+
+export interface ApplyResult {
+  applied: Partial<Record<EntityType, number>>;
+  skipped: { id: string; type: EntityType; reason: string }[];
 }

@@ -19,6 +19,8 @@ from app.models import (
     Application,
     ApplicationStage,
     ApplicationStageEvent,
+    Document,
+    DocumentStatus,
     Job,
     JobStatus,
     OrganizationMember,
@@ -32,6 +34,7 @@ from app.schemas.marketplace import (
     JobBrief,
     NoteIn,
     NoteOut,
+    ResumeRef,
     StageEventOut,
     StageMove,
 )
@@ -94,6 +97,9 @@ async def _serialize(db, apps: list[Application], *, org_view: bool) -> list[App
             id=a.id,
             stage=a.stage.value,
             cover_letter=a.cover_letter,
+            resume=ResumeRef(id=a.resume_document_id, label=a.resume_label)
+            if a.resume_label
+            else None,
             created_at=a.created_at,
             stage_changed_at=a.stage_changed_at,
             job=JobBrief(
@@ -179,6 +185,16 @@ async def apply(
         raise AppError("Applications for this job have closed.", code="job_closed")
     if await membership(db, user.id, job.organization_id):
         raise AppError("You can't apply to a job in your own workspace.", code="own_job")
+    resume = None
+    if data.resume_document_id:
+        resume = await db.get(Document, data.resume_document_id)
+        if resume is None or resume.owner_user_id != user.id:
+            raise NotFound("CV not found.")
+        if resume.status != DocumentStatus.READY:
+            raise AppError(
+                "That CV is still processing or couldn't be read. Choose another one.",
+                code="resume_not_ready",
+            )
     existing = await db.scalar(
         select(Application).where(Application.job_id == job.id, Application.applicant_id == user.id)
     )
@@ -188,6 +204,8 @@ async def apply(
         # Re-applying after withdrawing reopens the same record (keeps history intact).
         existing.stage = ApplicationStage.APPLIED
         existing.cover_letter = data.cover_letter
+        existing.resume_document_id = resume.id if resume else None
+        existing.resume_label = resume.label if resume else None
         existing.stage_changed_at = utcnow()
         app = existing
         db.add(
@@ -201,6 +219,8 @@ async def apply(
             organization_id=job.organization_id,
             applicant_id=user.id,
             cover_letter=data.cover_letter,
+            resume_document_id=resume.id if resume else None,
+            resume_label=resume.label if resume else None,
         )
         db.add(app)
         try:

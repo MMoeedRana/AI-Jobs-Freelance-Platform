@@ -53,6 +53,12 @@ class Application(TimestampMixin, Base):
         default=ApplicationStage.APPLIED,
     )
     cover_letter: Mapped[str | None] = mapped_column(Text)
+    # The exact resume version sent. The label is a snapshot, so the record still says what was
+    # sent if the candidate later deletes the file (deletion rights win over retention).
+    resume_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    resume_label: Mapped[str | None] = mapped_column(String(80))
     stage_changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
