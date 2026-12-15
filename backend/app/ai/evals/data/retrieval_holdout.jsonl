@@ -1,0 +1,16 @@
+{"q": "Can I upload a photo of my CV taken with my phone?", "expect": ["uploading-your-cv#supported-files-and-limits", "uploading-your-cv#how-text-is-read"]}
+{"q": "My Word CV with macros was blocked", "expect": ["uploading-your-cv#the-safety-scan"]}
+{"q": "Will I be told when my application status changes?", "expect": ["applying-to-jobs#application-stages"]}
+{"q": "Does the fit score use my age or nationality?", "expect": ["job-suggestions-explained#the-job-fit-model"]}
+{"q": "What does a demo listing mean?", "expect": ["partner-listings#demo-listings"]}
+{"q": "Can I see draft jobs from another company?", "expect": ["posting-jobs#who-can-see-your-jobs", "getting-started#workspaces-and-roles"]}
+{"q": "How do I move a candidate to the interview stage?", "expect": ["hiring-pipeline#moving-applicants"]}
+{"q": "What should I ask a client before quoting a fixed price?", "expect": ["freelance-pricing#scope-questions-to-ask"]}
+{"q": "What happens when the AI provider is down?", "expect": ["ai-assistant-and-your-data#which-ai-providers-are-used"]}
+{"q": "How do I sign out of other devices?", "expect": ["account-security#sessions"]}
+{"q": "Is harassment in messages allowed?", "expect": ["community-guidelines#respectful-communication"]}
+{"q": "Who can view my profile?", "expect": ["profile-and-skills#visibility", "privacy-summary#who-can-see-your-data"]}
+{"q": "Should I put numbers in my CV bullet points?", "expect": ["writing-a-strong-cv#describe-impact-not-duties"]}
+{"q": "How do I prepare for a technical interview?", "expect": ["preparing-for-interviews#technical-interviews"]}
+{"q": "Besides salary what else can I negotiate?", "expect": ["negotiating-pay#beyond-salary"]}
+{"q": "Someone wants my bank login before sending an offer", "expect": ["spotting-job-scams#protect-your-information", "reporting-and-moderation#urgent-safety-concerns"]}

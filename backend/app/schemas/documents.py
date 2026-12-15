@@ -45,6 +45,7 @@ class DocumentOut(BaseModel):
     counts: EntityCounts = EntityCounts()
     created_at: datetime
     processed_at: datetime | None
+    assistant_enabled: bool = False
 
 
 class SectionOut(BaseModel):

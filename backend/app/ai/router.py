@@ -99,16 +99,27 @@ class ModelRouter:
     def _candidates(self, order: list[str]) -> list[LLMProvider]:
         return [self.providers[n] for n in order if n in self.providers]
 
-    async def _record(self, op: str, attempt: ProviderAttempt, usage: Usage | None) -> None:
-        if self.recorder:
+    async def _record(
+        self,
+        op: str,
+        attempt: ProviderAttempt,
+        usage: Usage | None,
+        recorder: AttemptRecorder | None = None,
+    ) -> None:
+        rec = recorder or self.recorder
+        if rec:
             try:
-                await self.recorder(op, attempt, usage)
+                await rec(op, attempt, usage)
             except Exception:  # noqa: BLE001 - observability must never break a request
                 logger.exception("ai_record_failed")
 
     # ── generation ─────────────────────────────────────────────────────────
     async def generate(
-        self, request: GenerateRequest, order: list[str] | None = None
+        self,
+        request: GenerateRequest,
+        order: list[str] | None = None,
+        *,
+        recorder: AttemptRecorder | None = None,
     ) -> GenerateResult:
         attempts: list[ProviderAttempt] = []
         for provider in self._candidates(order if order is not None else self.order):
@@ -142,7 +153,7 @@ class ModelRouter:
                         error=err[:300],
                     )
                     attempts.append(attempt)
-                    await self._record("generate", attempt, None)
+                    await self._record("generate", attempt, None, recorder)
                     logger.warning(
                         "ai_provider_failed", extra={"provider": provider.name, "try": try_no}
                     )
@@ -156,7 +167,7 @@ class ModelRouter:
                     provider=provider.name, model=provider.model, status="ok", latency_ms=ms
                 )
                 attempts.append(attempt)
-                await self._record("generate", attempt, usage)
+                await self._record("generate", attempt, usage, recorder)
                 self._record_success(provider.name)
                 return GenerateResult(
                     text=text,
@@ -169,7 +180,11 @@ class ModelRouter:
         raise AllProvidersFailed(attempts)
 
     async def generate_structured(
-        self, request: GenerateRequest, schema: type[T]
+        self,
+        request: GenerateRequest,
+        schema: type[T],
+        *,
+        recorder: AttemptRecorder | None = None,
     ) -> tuple[T, GenerateResult]:
         """Generate and validate against a Pydantic model. Invalid output → next provider."""
         request = request.model_copy(update={"json_schema": schema.model_json_schema()})
@@ -177,7 +192,7 @@ class ModelRouter:
         attempts: list[ProviderAttempt] = []
         while remaining:
             try:
-                result = await self.generate(request, order=remaining)
+                result = await self.generate(request, order=remaining, recorder=recorder)
             except AllProvidersFailed as exc:
                 raise AllProvidersFailed(attempts + exc.attempts) from exc
             attempts += result.attempts
@@ -200,7 +215,9 @@ class ModelRouter:
         raise AllProvidersFailed(attempts)
 
     # ── embeddings ─────────────────────────────────────────────────────────
-    async def embed(self, texts: list[str]) -> EmbedResult:
+    async def embed(
+        self, texts: list[str], *, recorder: AttemptRecorder | None = None
+    ) -> EmbedResult:
         attempts: list[ProviderAttempt] = []
         for provider in self._candidates(self.embedding_order):
             model = provider.embedding_model or "-"
@@ -234,7 +251,7 @@ class ModelRouter:
                     error=str(exc)[:300] or "timeout",
                 )
                 attempts.append(attempt)
-                await self._record("embed", attempt, None)
+                await self._record("embed", attempt, None, recorder)
                 self._record_failure(provider.name)
                 continue
             ms = int((time.perf_counter() - started) * 1000)
@@ -242,7 +259,7 @@ class ModelRouter:
                 provider=provider.name, model=model, status="ok", latency_ms=ms
             )
             attempts.append(attempt)
-            await self._record("embed", attempt, None)
+            await self._record("embed", attempt, None, recorder)
             self._record_success(provider.name)
             return EmbedResult(
                 vectors=vectors,
@@ -310,3 +327,9 @@ def get_model_router() -> ModelRouter:
             cooldown_seconds=s.llm_circuit_cooldown_seconds,
         )
     return _router
+
+
+def set_model_router(router: ModelRouter | None) -> None:
+    """Swap the process-wide router (tests and offline evaluations use a scripted provider)."""
+    global _router
+    _router = router

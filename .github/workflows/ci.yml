@@ -29,6 +29,18 @@ jobs:
       - name: Migration drift check
         env: { DATABASE_URL: "postgresql://nuvra:nuvra@localhost:5432/nuvra_test" }
         run: .venv/bin/alembic upgrade head && .venv/bin/alembic check
+      - name: AI evaluations (scripted model, no network or keys)
+        env:
+          ENVIRONMENT: test
+          DATABASE_URL: "postgresql://nuvra:nuvra@localhost:5432/nuvra_test"
+          REDIS_URL: "redis://localhost:6379/15"
+          TASK_DISPATCH: inline
+          DOCUMENT_PROCESSING: inline
+        run: .venv/bin/python -m app.ai.evals
+      - name: Upload evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: ai-evals, path: backend/var/reports/ai-evals/ }
 
   web:
     runs-on: ubuntu-latest

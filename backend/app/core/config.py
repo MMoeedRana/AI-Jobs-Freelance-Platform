@@ -104,6 +104,13 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     anthropic_model: str = "claude-sonnet-5-5"
 
+    # ── Agents (Phase 4) ───────────────────────────────────────────────────
+    ai_daily_token_budget: int = 200_000  # per user, input + output tokens
+    ai_daily_run_limit: int = 60  # agent runs per user per day
+    agent_max_steps: int = 12  # graph nodes per run
+    agent_timeout_seconds: float = 90.0  # wall clock per run
+    approval_ttl_minutes: int = 30  # a proposed write action expires after this
+
     # ── Rate limits (requests / window seconds) ────────────────────────────
     rate_limit_auth: tuple[int, int] = (10, 60)
     rate_limit_ai: tuple[int, int] = (20, 60)

@@ -207,6 +207,7 @@ async def process_document(db: AsyncSession, document_id: uuid.UUID) -> Document
         run.metrics = metrics
         run.status = JobRunStatus.SUCCEEDED
         run.finished_at = datetime.now(UTC)
+        await _refresh_assistant_index(db, doc)
         notify(
             db,
             [doc.owner_user_id],
@@ -239,3 +240,19 @@ async def process_standalone(document_id: uuid.UUID) -> DocumentStatus | None:
             return await process_document(db, document_id)
     finally:
         await engine.dispose()
+
+
+async def _refresh_assistant_index(db, doc: Document) -> None:
+    """Re-index a CV the owner switched on for the assistant (never fails processing)."""
+    from app.ai.rag.index import index_cv
+    from app.models import KnowledgeDocument
+
+    try:
+        exists = await db.scalar(
+            select(KnowledgeDocument.id).where(KnowledgeDocument.source_document_id == doc.id)
+        )
+        if exists:
+            await db.flush()
+            await index_cv(db, doc)
+    except Exception:  # noqa: BLE001
+        logger.exception("assistant_reindex_failed", extra={"document_id": str(doc.id)})

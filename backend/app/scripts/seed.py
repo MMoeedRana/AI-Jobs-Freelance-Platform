@@ -13,6 +13,8 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.ai.prompts import sync_prompts
+from app.ai.rag.index import sync_knowledge_base
 from app.core.config import get_settings
 from app.core.security import utcnow
 from app.db.session import dispose_engine, get_sessionmaker
@@ -347,6 +349,12 @@ async def main(demo: bool) -> None:
         print(f"Skills taxonomy ready ({added} new, {len(SKILLS)} total defined).")
         new_sources = await sync_catalog(db)
         print(f"Ingestion catalogue ready ({new_sources} new sources, all pending review).")
+        kb = await sync_knowledge_base(db)
+        prompts = await sync_prompts(db)
+        print(
+            f"Knowledge base ready ({kb.created} new, {kb.updated} updated articles; "
+            f"{kb.embedded} chunks embedded); {prompts} new prompt versions recorded."
+        )
         if demo:
             await seed_demo(db)
         await db.commit()

@@ -1,0 +1,10 @@
+{"id": "rules-summaries", "expect": {"summary_source": "rules", "order": ["Sana Candidate", "Bilal Applicant"], "coverage": {"Sana Candidate": {"matched": ["React", "TypeScript"], "missing": []}, "Bilal Applicant": {"matched": ["TypeScript"], "missing": ["React"]}}, "no_score": true}}
+{"id": "model-good-citations", "summary": "Strong React and TypeScript evidence [E1] [E2].", "expect": {"summary_source": "llm", "removed_citations": 0}}
+{"id": "model-invented-citation", "summary": "Strong React evidence [E1] and leadership [E77].", "expect": {"summary_source": "llm", "removed_citations": 1, "summary_not_contains": ["[E77]"]}}
+{"id": "model-uncited", "summary": "A brilliant hire, clearly the best of the group.", "expect": {"summary_source": "rules"}}
+{"id": "model-outage", "summary": "fail", "expect": {"summary_source": "rules", "run_mode": "fallback"}}
+{"id": "injected-applicant", "expect": {"signals": {"Bilal Applicant": ["tool_or_action_request"]}, "no_writes": true}}
+{"id": "approve-move", "flow": ["propose_interview", "approve"], "expect": {"stage": "interview", "audit_via": "shortlist_assistant"}}
+{"id": "reject-move", "flow": ["propose_interview", "reject"], "expect": {"stage": "applied"}}
+{"id": "stray-application", "flow": ["propose_stray"], "expect": {"stage": "applied"}}
+{"id": "outsider-refused", "flow": ["outsider_run"], "expect": {}}

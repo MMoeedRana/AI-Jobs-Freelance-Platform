@@ -1,5 +1,14 @@
 """Import every model so Base.metadata is complete for Alembic autogenerate."""
 
+from app.models.agents import (
+    AgentRun,
+    AgentRunStatus,
+    AgentStep,
+    ApprovalStatus,
+    HumanApproval,
+    PromptVersion,
+    ToolCallLog,
+)
 from app.models.communication import (
     Conversation,
     ConversationParticipant,
@@ -85,6 +94,13 @@ from app.models.recruitment import (
 from app.models.trust import Report, ReportReason, ReportStatus, ReportTarget
 
 __all__ = [
+    "AgentRun",
+    "AgentRunStatus",
+    "AgentStep",
+    "ApprovalStatus",
+    "HumanApproval",
+    "PromptVersion",
+    "ToolCallLog",
     "ExternalJob",
     "ExternalJobSkill",
     "ExternalJobStatus",

@@ -1,0 +1,46 @@
+{"q": "How big can my CV file be?", "expect": ["uploading-your-cv#supported-files-and-limits"]}
+{"q": "Which file types can I upload as a CV?", "expect": ["uploading-your-cv#supported-files-and-limits"]}
+{"q": "How many CVs can I keep?", "expect": ["uploading-your-cv#supported-files-and-limits"]}
+{"q": "Why was my CV quarantined?", "expect": ["uploading-your-cv#the-safety-scan"]}
+{"q": "My scanned CV has low confidence pages", "expect": ["uploading-your-cv#how-text-is-read"]}
+{"q": "Do extracted CV fields go straight to my profile?", "expect": ["uploading-your-cv#reviewing-extracted-fields", "profile-and-skills#experience-and-education"]}
+{"q": "Which CV does the employer get when I apply?", "expect": ["uploading-your-cv#which-cv-employers-see"]}
+{"q": "What happens if I withdraw my application?", "expect": ["applying-to-jobs#withdrawing"]}
+{"q": "What does shortlisted mean for my application?", "expect": ["applying-to-jobs#application-stages"]}
+{"q": "Can I apply to a job after the closing date?", "expect": ["applying-to-jobs#applying"]}
+{"q": "Will the copilot submit my application automatically?", "expect": ["applying-to-jobs#using-the-application-copilot", "ai-assistant-and-your-data#approvals-before-any-action"]}
+{"q": "Why does a suggestion say strong fit instead of a percentage?", "expect": ["job-suggestions-explained#fit-bands"]}
+{"q": "Is the job suggestion model trained on real data?", "expect": ["job-suggestions-explained#the-job-fit-model"]}
+{"q": "How long does not for me hide a job?", "expect": ["job-suggestions-explained#hiding-a-suggestion"]}
+{"q": "How can I get better job suggestions?", "expect": ["job-suggestions-explained#improving-your-suggestions"]}
+{"q": "Where do partner listings come from?", "expect": ["partner-listings#where-they-come-from"]}
+{"q": "Can I apply to a partner listing on Nuvra?", "expect": ["partner-listings#applying"]}
+{"q": "Why was my job listing not published?", "expect": ["posting-jobs#the-listing-quality-check"]}
+{"q": "Who in my company can create jobs?", "expect": ["posting-jobs#creating-a-job", "getting-started#workspaces-and-roles"]}
+{"q": "Can candidates see recruiter notes?", "expect": ["hiring-pipeline#private-notes"]}
+{"q": "Does the shortlist assistant rank candidates?", "expect": ["hiring-pipeline#the-shortlist-assistant"]}
+{"q": "Is downloading an applicant's CV logged?", "expect": ["hiring-pipeline#cvs-and-skill-match", "uploading-your-cv#which-cv-employers-see"]}
+{"q": "Should I charge hourly or a fixed price?", "expect": ["freelance-pricing#hourly-or-fixed-price"]}
+{"q": "How do clients accept or decline proposals?", "expect": ["freelance-projects#client-decisions"]}
+{"q": "Can I withdraw a proposal?", "expect": ["freelance-projects#sending-a-proposal"]}
+{"q": "Someone in messages asked me to switch to WhatsApp", "expect": ["messaging-and-notifications#staying-safe-in-messages", "spotting-job-scams#warning-signs"]}
+{"q": "An employer wants a training fee before I start", "expect": ["spotting-job-scams#warning-signs", "community-guidelines#prohibited-listings"]}
+{"q": "Does the assistant read my CV?", "expect": ["ai-assistant-and-your-data#what-the-assistant-uses"]}
+{"q": "How do I remove my CV from the assistant?", "expect": ["ai-assistant-and-your-data#removing-your-cv-from-the-assistant"]}
+{"q": "When does my AI allowance reset?", "expect": ["ai-assistant-and-your-data#daily-limits"]}
+{"q": "Which AI providers does Nuvra use?", "expect": ["ai-assistant-and-your-data#which-ai-providers-are-used"]}
+{"q": "How long is an approval valid?", "expect": ["ai-assistant-and-your-data#approvals-before-any-action"]}
+{"q": "What are the password requirements?", "expect": ["account-security#passwords"]}
+{"q": "I forgot my password", "expect": ["account-security#resetting-your-password"]}
+{"q": "The email verification link expired", "expect": ["getting-started#verifying-your-email"]}
+{"q": "What roles can workspace members have?", "expect": ["getting-started#workspaces-and-roles"]}
+{"q": "Can a job ad prefer younger applicants?", "expect": ["community-guidelines#no-discrimination"]}
+{"q": "How do I report a scam job?", "expect": ["reporting-and-moderation#what-you-can-report"]}
+{"q": "Who decides if a reported listing is removed?", "expect": ["reporting-and-moderation#what-happens-next", "community-guidelines#enforcement"]}
+{"q": "How do I delete my data?", "expect": ["privacy-summary#deleting-data", "uploading-your-cv#deleting-a-cv"]}
+{"q": "How should I structure my CV?", "expect": ["writing-a-strong-cv#structure"]}
+{"q": "How long should a cover letter be?", "expect": ["cover-letters#length-and-tone"]}
+{"q": "How do I answer behavioural interview questions?", "expect": ["preparing-for-interviews#use-the-star-method"]}
+{"q": "What questions should I ask at the end of an interview?", "expect": ["preparing-for-interviews#questions-to-ask"]}
+{"q": "How do I respond to a job offer and negotiate?", "expect": ["negotiating-pay#responding-to-an-offer"]}
+{"q": "What should I say when asked about salary expectations?", "expect": ["negotiating-pay#when-asked-for-expectations"]}

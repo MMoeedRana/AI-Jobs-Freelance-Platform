@@ -35,6 +35,7 @@ from app.models import (
     EntityType,
     Experience,
     ExtractedEntity,
+    KnowledgeDocument,
     ParsedResumeSection,
     ProfileSkill,
     Skill,
@@ -101,6 +102,17 @@ async def _counts(db, ids: list[uuid.UUID]) -> dict[uuid.UUID, EntityCounts]:
     return out
 
 
+async def _assistant_enabled(db, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    if not ids:
+        return set()
+    rows = await db.scalars(
+        select(KnowledgeDocument.source_document_id).where(
+            KnowledgeDocument.source_document_id.in_(ids)
+        )
+    )
+    return set(rows.all())
+
+
 def _out(doc: Document, counts: EntityCounts | None = None) -> dict:
     return {
         "id": doc.id,
@@ -161,6 +173,7 @@ async def _detail(db, doc: Document) -> DocumentDetail:
     counts = (await _counts(db, [doc.id]))[doc.id]
     return DocumentDetail(
         **_out(doc, counts),
+        assistant_enabled=bool(await _assistant_enabled(db, [doc.id])),
         scan_engine=doc.scan_engine,
         scan_findings=doc.scan_findings or [],
         parser_version=doc.parser_version,
@@ -322,7 +335,8 @@ async def list_documents(principal: CurrentPrincipal, db: DB) -> list[DocumentOu
         )
     ).all()
     counts = await _counts(db, [d.id for d in docs])
-    return [DocumentOut(**_out(d, counts[d.id])) for d in docs]
+    enabled = await _assistant_enabled(db, [d.id for d in docs])
+    return [DocumentOut(**_out(d, counts[d.id]), assistant_enabled=d.id in enabled) for d in docs]
 
 
 @router.get("/documents/{document_id}", response_model=DocumentDetail, summary="CV detail")
