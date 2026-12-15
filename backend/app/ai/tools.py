@@ -9,6 +9,8 @@ API and run only with an approval the run's owner granted for that exact payload
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -21,9 +23,31 @@ from app.core.config import get_settings
 from app.core.errors import AppError, NotFound
 from app.core.redis import enforce_rate_limit
 from app.ml.recommend import Fit, fit_for
-from app.models import Application, Job, JobStatus, User
+from app.models import (
+    Application,
+    Job,
+    JobStatus,
+    OrganizationMember,
+    Project,
+    ProjectStatus,
+    Proposal,
+    User,
+)
 from app.services import applications as app_svc
-from app.services.access import HIRING_ROLES, membership, require_member
+from app.services import marketplace as mk
+from app.services import metrics as metrics_svc
+from app.services import proposals as proposal_svc
+from app.services import triage as triage_svc
+from app.services.access import (
+    HIRING_ROLES,
+    STAFF_ROLES,
+    membership,
+    require_member,
+    require_staff,
+)
+from app.services.listing_search import Filters, Listing, search_listings
+from app.services.metrics import Metric
+from app.services.triage import TriageItem
 
 # ── Knowledge search (read) ────────────────────────────────────────────────────
 
@@ -168,6 +192,63 @@ COMPUTE_FIT = register(
     )
 )
 
+# ── Freelancer tools (read) ────────────────────────────────────────────────────
+
+
+@dataclass
+class ProjectBrief:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    title: str
+    organization: str
+    description: str
+    budget_type: str
+    budget_min: Decimal | None
+    budget_max: Decimal | None
+    currency: str
+    duration_weeks: int | None
+    skills: list[tuple[str, str]] = field(default_factory=list)  # (slug, name)
+
+
+class ProjectIn(BaseModel):
+    project_id: uuid.UUID
+
+
+async def _get_project(rt: Runtime, a: ProjectIn) -> ProjectBrief:
+    p = await rt.db.get(Project, a.project_id)
+    if p is None or (
+        p.status != ProjectStatus.OPEN
+        and not await membership(rt.db, rt.user.id, p.organization_id)
+    ):
+        raise NotFound("Project not found.")
+    org = (await mk.orgs_by_id(rt.db, {p.organization_id}))[p.organization_id]
+    skills = (await mk.project_skills(rt.db, [p.id])).get(p.id, [])
+    return ProjectBrief(
+        id=p.id,
+        organization_id=p.organization_id,
+        title=p.title,
+        organization=org.name,
+        description=p.description,
+        budget_type=p.budget_type.value,
+        budget_min=p.budget_min,
+        budget_max=p.budget_max,
+        currency=p.currency,
+        duration_weeks=p.duration_weeks,
+        skills=[(s.slug, s.name) for s in skills],
+    )
+
+
+GET_PROJECT = register(
+    Tool(
+        name="get_project",
+        kind="read",
+        description="An open freelance project (or one in the user's workspace) with its skills.",
+        input=ProjectIn,
+        fn=_get_project,
+        summarize=lambda p: {"skills": len(p.skills), "budget_type": p.budget_type},
+    )
+)
+
 # ── Recruiter tools (read) ─────────────────────────────────────────────────────
 
 
@@ -257,6 +338,140 @@ GET_EVIDENCE = register(
     )
 )
 
+# ── Discovery (read) ───────────────────────────────────────────────────────────
+
+
+class ListingSearchIn(BaseModel):
+    kind: Literal["jobs", "projects", "both"] = "both"
+    keywords: list[str] = Field(default_factory=list, max_length=4)
+    skills: list[str] = Field(default_factory=list, max_length=8)  # taxonomy slugs
+    workplace: Literal["remote", "hybrid", "onsite"] | None = None
+    location: str | None = Field(default=None, max_length=80)
+    min_salary: Decimal | None = Field(default=None, ge=0)
+    min_budget: Decimal | None = Field(default=None, ge=0)
+    seniority: Literal["intern", "junior", "mid", "senior", "lead"] | None = None
+
+
+async def _search_listings(rt: Runtime, a: ListingSearchIn) -> list[Listing]:
+    return await search_listings(rt.db, rt.user.id, Filters(**a.model_dump()))
+
+
+SEARCH_LISTINGS = register(
+    Tool(
+        name="search_listings",
+        kind="read",
+        description="Published jobs, approved partner listings and open projects, with the "
+        "user's fit for each.",
+        input=ListingSearchIn,
+        fn=_search_listings,
+        summarize=lambda xs: {
+            "results": len(xs),
+            "jobs": sum(x.kind == "job" for x in xs),
+            "partner": sum(x.kind == "partner" for x in xs),
+            "projects": sum(x.kind == "project" for x in xs),
+        },
+        log_args=lambda a: {
+            "kind": a.kind,
+            "keywords": len(a.keywords),
+            "skills": a.skills,
+            "workplace": a.workplace,
+            "location": bool(a.location),
+            "min_salary": a.min_salary is not None,
+            "min_budget": a.min_budget is not None,
+            "seniority": a.seniority,
+        },
+    )
+)
+
+# ── Access (read) ──────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Access:
+    staff: bool
+    hiring_org_ids: list[uuid.UUID]
+
+
+async def _access(rt: Runtime, _a: NoArgs) -> Access:
+    rows = await rt.db.scalars(
+        select(OrganizationMember.organization_id)
+        .where(
+            OrganizationMember.user_id == rt.user.id,
+            OrganizationMember.role.in_(list(HIRING_ROLES)),
+        )
+        .order_by(OrganizationMember.organization_id)
+    )
+    return Access(staff=rt.user.platform_role in STAFF_ROLES, hiring_org_ids=list(rows.all()))
+
+
+GET_ACCESS = register(
+    Tool(
+        name="get_my_access",
+        kind="read",
+        description="What the signed-in user may use: staff role, workspaces they hire for.",
+        input=NoArgs,
+        fn=_access,
+        summarize=lambda a: {"staff": a.staff, "hiring_orgs": len(a.hiring_org_ids)},
+    )
+)
+
+# ── Staff and workspace analytics (read) ───────────────────────────────────────
+
+
+async def _queue(rt: Runtime, _a: NoArgs) -> list[TriageItem]:
+    require_staff(rt.user)
+    return await triage_svc.collect(rt.db)
+
+
+MODERATION_QUEUE = register(
+    Tool(
+        name="get_moderation_queue",
+        kind="read",
+        description="Staff only: open reports and listings waiting for review, with signals.",
+        input=NoArgs,
+        fn=_queue,
+        summarize=lambda xs: {"items": len(xs), "urgent": sum(x.band == "urgent" for x in xs)},
+    )
+)
+
+
+class OrgIn(BaseModel):
+    organization_id: uuid.UUID
+
+
+async def _hiring_metrics(rt: Runtime, a: OrgIn) -> list[Metric]:
+    await require_member(rt.db, rt.user, a.organization_id, HIRING_ROLES, resource="Organization")
+    return await metrics_svc.hiring_metrics(rt.db, a.organization_id)
+
+
+HIRING_METRICS = register(
+    Tool(
+        name="get_hiring_metrics",
+        kind="read",
+        description="Aggregated hiring funnel for one workspace the user hires for.",
+        input=OrgIn,
+        fn=_hiring_metrics,
+        summarize=lambda ms: {"metrics": len(ms)},
+    )
+)
+
+
+async def _platform_metrics(rt: Runtime, _a: NoArgs) -> list[Metric]:
+    require_staff(rt.user)
+    return await metrics_svc.platform_metrics(rt.db)
+
+
+PLATFORM_METRICS = register(
+    Tool(
+        name="get_platform_metrics",
+        kind="read",
+        description="Staff only: aggregated platform totals.",
+        input=NoArgs,
+        fn=_platform_metrics,
+        summarize=lambda ms: {"metrics": len(ms)},
+    )
+)
+
 # ── Write tools (need an approval) ─────────────────────────────────────────────
 
 
@@ -335,6 +550,55 @@ MOVE_STAGE = register(
             "application_id": str(a.application_id),
             "stage": a.stage,
             "reason_chars": len(a.reason or ""),
+        },
+    )
+)
+
+
+class SubmitProposalIn(BaseModel):
+    project_id: uuid.UUID
+    cover_letter: str = Field(min_length=50, max_length=6000)
+    price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    timeline_days: int | None = Field(default=None, ge=1, le=730)
+    # Proposed as False and with suggested terms; the freelancer's approval must restate price and
+    # timeline and give consent (enforced by the approvals endpoint and again here).
+    terms_confirmed: bool = False
+    share_profile_consent: bool = False
+
+
+async def _submit_proposal(rt: Runtime, a: SubmitProposalIn) -> Proposal:
+    if not a.share_profile_consent:
+        raise AppError(
+            "Confirm that your profile will be shared with this client.", code="consent_required"
+        )
+    if not a.terms_confirmed or a.price is None or a.timeline_days is None:
+        raise AppError("Confirm your price and timeline first.", code="terms_required")
+    limit, window = get_settings().rate_limit_write
+    await enforce_rate_limit("write", str(rt.user.id), limit, window)
+    return await proposal_svc.submit_proposal(
+        rt.db,
+        rt.user,
+        a.project_id,
+        cover_letter=a.cover_letter,
+        price=a.price,
+        timeline_days=a.timeline_days,
+        via="proposal_assistant",
+    )
+
+
+SUBMIT_PROPOSAL = register(
+    Tool(
+        name="submit_proposal",
+        kind="write",
+        description="Send the approved proposal with the price and timeline the freelancer set.",
+        input=SubmitProposalIn,
+        fn=_submit_proposal,
+        summarize=lambda prop: {"proposal_id": str(prop.id)},
+        log_args=lambda a: {
+            "project_id": str(a.project_id),
+            "cover_letter_chars": len(a.cover_letter),
+            "terms_confirmed": a.terms_confirmed,
+            "share_profile_consent": a.share_profile_consent,
         },
     )
 )

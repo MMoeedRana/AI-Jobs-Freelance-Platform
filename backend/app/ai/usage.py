@@ -42,7 +42,10 @@ async def usage_for(db: AsyncSession, user_id: uuid.UUID) -> Usage:
     since = day_start()
     runs = await db.scalar(
         select(func.count(AgentRun.id)).where(
-            AgentRun.user_id == user_id, AgentRun.created_at >= since
+            AgentRun.user_id == user_id,
+            AgentRun.created_at >= since,
+            # A request the orchestrator delegates counts once; its tokens still count.
+            AgentRun.parent_run_id.is_(None),
         )
     )
     tokens = await db.scalar(

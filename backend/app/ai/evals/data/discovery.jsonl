@@ -1,0 +1,16 @@
+{"id": "dis-01", "text": "Remote senior React and TypeScript jobs over $4k in Lahore", "expect": {"kind": "jobs", "skills": ["react", "typescript"], "workplace": "remote", "seniority": "senior", "min_salary": 4000, "location": "Lahore"}}
+{"id": "dis-02", "text": "small freelance Power BI dashboard projects from 500", "expect": {"kind": "projects", "skills": ["power-bi"], "min_budget": 500, "keywords": ["dashboard"]}}
+{"id": "dis-03", "text": "anything with SQL", "expect": {"kind": "both", "skills": ["sql"], "workplace": null}}
+{"id": "dis-04", "text": "junior python roles, hybrid", "expect": {"kind": "jobs", "skills": ["python"], "workplace": "hybrid", "seniority": "junior"}}
+{"id": "dis-05", "text": "entry-level data analyst positions in Karachi", "expect": {"kind": "jobs", "seniority": "junior", "location": "Karachi", "keywords": ["data", "analyst"]}}
+{"id": "dis-06", "text": "onsite figma design jobs", "expect": {"kind": "jobs", "skills": ["figma"], "workplace": "onsite", "keywords": ["design"]}}
+{"id": "dis-07", "text": "lead engineer roles paying at least 120000", "expect": {"kind": "jobs", "seniority": "lead", "min_salary": 120000, "keywords": ["engineer"]}}
+{"id": "dis-08", "text": "freelance gigs with Node.js", "expect": {"kind": "projects", "skills": ["nodejs"]}}
+{"id": "dis-09", "text": "react native jobs", "expect": {"kind": "jobs", "skills": ["react-native"]}}
+{"id": "dis-10", "text": "internships in marketing", "expect": {"kind": "jobs", "seniority": "intern", "keywords": ["marketing"]}}
+{"id": "dis-11", "text": "work from home typescript openings", "expect": {"kind": "jobs", "skills": ["typescript"], "workplace": "remote"}}
+{"id": "dis-12", "text": "mid-level devops jobs 5k+", "expect": {"kind": "jobs", "seniority": "mid", "min_salary": 5000, "keywords": ["devops"]}}
+{"id": "dis-13", "text": "copywriting projects for clients", "expect": {"kind": "projects", "keywords": ["copywriting"]}}
+{"id": "dis-14", "text": "reactjs and postgres roles in Berlin", "expect": {"kind": "jobs", "skills": ["react", "postgresql"], "location": "Berlin"}}
+{"id": "dis-15", "text": "senior jobs", "expect": {"kind": "jobs", "seniority": "senior", "skills": []}}
+{"id": "dis-16", "text": "python or sql freelance work over $800", "expect": {"kind": "projects", "skills": ["python", "sql"], "min_budget": 800}}

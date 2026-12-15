@@ -383,6 +383,7 @@ async def create_run(
     organization_id: uuid.UUID | None = None,
     subject: tuple[str, uuid.UUID] | None = None,
     request_id: str | None = None,
+    parent_run_id: uuid.UUID | None = None,
 ) -> AgentRun:
     run = AgentRun(
         id=uuid.uuid4(),
@@ -393,6 +394,7 @@ async def create_run(
         subject_id=subject[1] if subject else None,
         input=_jsonable(input),
         request_id=request_id,
+        parent_run_id=parent_run_id,
     )
     db.add(run)
     await db.flush()
@@ -407,9 +409,16 @@ async def execute[S: BaseModel](
     state: S,
     *,
     approval: HumanApproval | None = None,
+    max_steps: int | None = None,
 ) -> S:
-    """Run (or resume) a compiled graph and persist the outcome on the run."""
+    """Run (or resume) a compiled graph and persist the outcome on the run.
+
+    ``max_steps`` overrides the global step limit for workflows that resume many times (the
+    interview coach takes one resume per answer); the count is cumulative across resumes.
+    """
     rt = Runtime(db=db, run=run, user=user, approval=approval)
+    if max_steps is not None:
+        rt.max_steps = max_steps
     t0 = time.perf_counter()
     run.status = AgentRunStatus.RUNNING
     try:
@@ -428,16 +437,20 @@ async def execute[S: BaseModel](
         _fail(run, str(code), str(message))
         final = state
     else:
-        run.status = (
-            AgentRunStatus.AWAITING_APPROVAL
-            if await has_pending(db, run.id)
-            else AgentRunStatus.COMPLETED
-        )
+        if await has_pending(db, run.id):
+            run.status = AgentRunStatus.AWAITING_APPROVAL
+        elif getattr(final, "awaiting_input", False):
+            # The workflow paused for the user (the next interview answer); not finished.
+            run.status = AgentRunStatus.AWAITING_INPUT
+        else:
+            run.status = AgentRunStatus.COMPLETED
         run.error_code = run.error_message = None
     run.mode = rt.mode
     run.state = final.model_dump(mode="json")
     run.duration_ms = (run.duration_ms or 0) + int((time.perf_counter() - t0) * 1000)
-    if run.status != AgentRunStatus.AWAITING_APPROVAL:
+    if run.status in (AgentRunStatus.AWAITING_APPROVAL, AgentRunStatus.AWAITING_INPUT):
+        run.finished_at = None
+    else:
         run.finished_at = utcnow()
     await db.commit()
     return final

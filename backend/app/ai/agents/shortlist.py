@@ -59,6 +59,9 @@ class Review(BaseModel):
     summary_source: Literal["llm", "rules"] | None = None
     removed_citations: int = 0
     signals: list[str] = []  # injection-like text found in this applicant's material
+    # Questions to verify the published criteria in an interview: built from the same templates
+    # for every applicant, from coverage only (never from the person's name or background).
+    interview_questions: list[str] = []
 
 
 class JobInfo(BaseModel):
@@ -139,6 +142,19 @@ def _coverage(job: JobInfo, evidence: list[Fact]) -> tuple[list[str], list[str],
     return matched, missing, nice
 
 
+def interview_questions(matched: list[str], missing: list[str]) -> list[str]:
+    out = []
+    for skill in missing[:2]:
+        out.append(
+            f"The role asks for {skill} and the application shows no evidence of it: "
+            f"how have you worked with {skill}, or how would you get up to speed?"
+        )
+    for skill in matched[:2]:
+        out.append(f"Walk me through a recent piece of work with {skill}: what was your part?")
+    out.append("Which part of this role would you want to learn more about in the first months?")
+    return out[:4]
+
+
 async def evidence(state: ShortlistState, rt: Runtime) -> dict:
     reviews = []
     for r in state.reviews:
@@ -157,6 +173,7 @@ async def evidence(state: ShortlistState, rt: Runtime) -> dict:
                     "missing_required": missing,
                     "matched_nice": nice,
                     "signals": signals,
+                    "interview_questions": interview_questions(matched, missing),
                 }
             )
         )

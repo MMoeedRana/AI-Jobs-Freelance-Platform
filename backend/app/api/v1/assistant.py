@@ -16,16 +16,27 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Query
+from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from app.ai.agents import advisor, copilot, shortlist
+from app.ai.agents import (
+    advisor,
+    copilot,
+    discovery,
+    interview,
+    narrator,
+    orchestrator,
+    proposal,
+    shortlist,
+    triage,
+)
 from app.ai.agents.registry import WORKFLOWS
 from app.ai.agents.runtime import Runtime, claim_approval, create_run, execute, payload_hash
 from app.ai.prompts import sync_prompts
 from app.ai.rag.articles import SOURCE_LABELS, get_article, load_articles
 from app.ai.rag.index import index_cv, remove_cv, sync_knowledge_base
 from app.ai.router import get_model_router
-from app.ai.tools import MOVE_STAGE, SUBMIT_APPLICATION
+from app.ai.tools import MOVE_STAGE, SUBMIT_APPLICATION, SUBMIT_PROPOSAL
 from app.ai.usage import require_budget, usage_for
 from app.api.deps import DB, Ctx, CurrentPrincipal
 from app.core.config import get_settings
@@ -45,6 +56,10 @@ from app.models import (
     KnowledgeDocument,
     LLMCall,
     PlatformRole,
+    Project,
+    ProjectStatus,
+    Proposal,
+    ProposalStatus,
     ToolCallLog,
 )
 from app.schemas.agents import (
@@ -53,11 +68,17 @@ from app.schemas.agents import (
     ArticleBrief,
     ArticleOut,
     ArticleSection,
+    AskIn,
     AssistantIn,
     AssistantToggleIn,
     CopilotIn,
     DecisionIn,
+    DiscoverIn,
+    InsightsIn,
+    InterviewAnswerIn,
+    InterviewIn,
     LLMCallOut,
+    ProposalDraftIn,
     ProposeMoveIn,
     RunBrief,
     RunOut,
@@ -120,13 +141,25 @@ def _is_staff(user) -> bool:
 
 
 async def _title(db, run: AgentRun) -> str | None:
+    st = run.state or {}
     if run.workflow == advisor.WORKFLOW:
-        q = (run.state or {}).get("question") or ""
-        return q[:80] or None
-    job_id = (run.state or {}).get("job_id") or (run.input or {}).get("job_id")
+        return (st.get("question") or "")[:80] or None
+    for key in ("target", "project"):
+        if isinstance(st.get(key), dict) and st[key].get("title"):
+            return str(st[key]["title"])[:80]
+    for key in ("request", "query"):
+        if st.get(key):
+            return str(st[key])[:80]
+    if st.get("role"):
+        return str(st["role"])[:80]
+    job_id = st.get("job_id") or (run.input or {}).get("job_id")
     if job_id:
         job = await db.get(Job, uuid.UUID(str(job_id)))
         return job.title if job else None
+    project_id = st.get("project_id") or (run.input or {}).get("project_id")
+    if project_id:
+        project = await db.get(Project, uuid.UUID(str(project_id)))
+        return project.title if project else None
     return None
 
 
@@ -136,6 +169,7 @@ async def _brief_run(db, run: AgentRun, *, owner: bool) -> RunBrief:
         id=run.id,
         workflow=run.workflow,
         workflow_label=w.label,
+        parent_run_id=run.parent_run_id,
         status=run.status.value,
         mode=run.mode,
         subject_type=run.subject_type,
@@ -305,6 +339,196 @@ async def start_copilot(data: CopilotIn, principal: CurrentPrincipal, db: DB, ct
     return await _run_out(db, run, owner=True)
 
 
+# ── Interview coach ────────────────────────────────────────────────────────────
+
+
+@router.post("/ai/interview", response_model=RunOut, summary="Start an interview practice session")
+async def start_interview(
+    data: InterviewIn, principal: CurrentPrincipal, db: DB, ctx: Ctx
+) -> RunOut:
+    user = principal.user
+    if bool(data.job_id) == bool(data.role):
+        raise AppError("Choose a job or type a role to practise for.", code="target_required")
+    if data.job_id:
+        job = await db.get(Job, data.job_id)
+        if job is None or (
+            job.status != JobStatus.PUBLISHED
+            and not await membership(db, user.id, job.organization_id)
+        ):
+            raise NotFound("Job not found.")
+    await _gate(db, principal)
+    run = await create_run(
+        db,
+        workflow=interview.WORKFLOW,
+        user=user,
+        input={
+            "job_id": str(data.job_id) if data.job_id else None,
+            "role": bool(data.role),
+            "skills": len(data.skills),
+            "focus": data.focus,
+            "count": data.count,
+        },
+        subject=("job", data.job_id) if data.job_id else None,
+        request_id=ctx.request_id,
+    )
+    state = interview.InterviewState(
+        job_id=data.job_id,
+        role=data.role,
+        skills_in=data.skills,
+        focus=data.focus,
+        count=data.count,
+        seed=str(run.id),
+    )
+    await execute(db, run, user, interview.GRAPH, state, max_steps=interview.MAX_STEPS)
+    return await _run_out(db, run, owner=True)
+
+
+async def _practice_run(
+    db, principal, run_id: uuid.UUID
+) -> tuple[AgentRun, interview.InterviewState]:
+    run = await _owned_run(db, principal, run_id)
+    if run.workflow != interview.WORKFLOW:
+        raise NotFound("Run not found.")
+    if run.status != AgentRunStatus.AWAITING_INPUT:
+        raise Conflict("This practice session has ended. Start a new one.", code="practice_closed")
+    return run, interview.InterviewState.model_validate(run.state)
+
+
+@router.post(
+    "/ai/interview/{run_id}/answers", response_model=RunOut, summary="Answer a practice question"
+)
+async def answer_question(
+    run_id: uuid.UUID, data: InterviewAnswerIn, principal: CurrentPrincipal, db: DB
+) -> RunOut:
+    run, state = await _practice_run(db, principal, run_id)
+    if state.answers_used >= interview.MAX_ANSWERS:
+        raise AppError(
+            "You've used every answer in this session. Finish it to get your study plan.",
+            code="practice_limit",
+        )
+    if not any(q.id == data.question_id for q in state.questions):
+        raise NotFound("Question not found.")
+    if not data.answer.strip():
+        raise AppError("Write an answer first.", code="empty_answer")
+    await _gate(db, principal)
+    state.pending = interview.PendingAnswer(question_id=data.question_id, text=data.answer)
+    await execute(db, run, principal.user, interview.GRAPH, state, max_steps=interview.MAX_STEPS)
+    return await _run_out(db, run, owner=True)
+
+
+@router.post(
+    "/ai/interview/{run_id}/finish", response_model=RunOut, summary="Finish and get a study plan"
+)
+async def finish_interview(run_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> RunOut:
+    run, state = await _practice_run(db, principal, run_id)
+    state.finish = True
+    await execute(db, run, principal.user, interview.GRAPH, state, max_steps=interview.MAX_STEPS)
+    return await _run_out(db, run, owner=True)
+
+
+# ── Proposal assistant ─────────────────────────────────────────────────────────
+
+
+@router.post("/ai/proposals", response_model=RunOut, summary="Draft a proposal (approval)")
+async def start_proposal(
+    data: ProposalDraftIn, principal: CurrentPrincipal, db: DB, ctx: Ctx
+) -> RunOut:
+    user = principal.user
+    project = await db.get(Project, data.project_id)
+    if project is None or project.status != ProjectStatus.OPEN:
+        raise NotFound("Project not found.")
+    if await membership(db, user.id, project.organization_id):
+        raise AppError("You can't send a proposal to your own workspace.", code="own_project")
+    existing = await db.scalar(
+        select(Proposal.status).where(
+            Proposal.project_id == project.id, Proposal.freelancer_id == user.id
+        )
+    )
+    if existing is not None and existing != ProposalStatus.WITHDRAWN:
+        raise Conflict("You've already sent a proposal for this project.", code="already_proposed")
+    await _gate(db, principal)
+    run = await create_run(
+        db,
+        workflow=proposal.WORKFLOW,
+        user=user,
+        input={
+            "project_id": str(project.id),
+            "tone": data.tone,
+            "highlights": bool(data.highlights),
+        },
+        subject=("project", project.id),
+        request_id=ctx.request_id,
+    )
+    state = proposal.ProposalState(
+        project_id=project.id, tone=data.tone, highlights=data.highlights
+    )
+    await execute(db, run, user, proposal.GRAPH, state)
+    return await _run_out(db, run, owner=True)
+
+
+# ── Job discovery, analytics narrator, orchestrator ────────────────────────────
+
+
+@router.post("/ai/discover", response_model=RunOut, summary="Find jobs and projects (read-only)")
+async def discover(data: DiscoverIn, principal: CurrentPrincipal, db: DB, ctx: Ctx) -> RunOut:
+    await _gate(db, principal)
+    run = await create_run(
+        db,
+        workflow=discovery.WORKFLOW,
+        user=principal.user,
+        input={"request_chars": len(data.request)},
+        request_id=ctx.request_id,
+    )
+    await execute(
+        db, run, principal.user, discovery.GRAPH, discovery.DiscoveryState(request=data.request)
+    )
+    return await _run_out(db, run, owner=True)
+
+
+@router.post("/ai/insights", response_model=RunOut, summary="Explain hiring or platform metrics")
+async def insights_narrative(
+    data: InsightsIn, principal: CurrentPrincipal, db: DB, ctx: Ctx
+) -> RunOut:
+    user = principal.user
+    if data.scope == "platform":
+        _require_staff(user)
+        org_id = None
+    else:
+        if data.organization_id is None:
+            raise AppError("Choose a workspace.", code="organization_required")
+        await require_member(db, user, data.organization_id, HIRING_ROLES, resource="Organization")
+        org_id = data.organization_id
+    await _gate(db, principal)
+    run = await create_run(
+        db,
+        workflow=narrator.WORKFLOW,
+        user=user,
+        input={"scope": data.scope, "organization_id": str(org_id) if org_id else None},
+        organization_id=org_id,
+        request_id=ctx.request_id,
+    )
+    state = narrator.NarratorState(scope=data.scope, organization_id=org_id)
+    await execute(db, run, user, narrator.GRAPH, state)
+    return await _run_out(db, run, owner=True)
+
+
+@router.post("/ai/ask", response_model=RunOut, summary="Ask Nuvra AI (routes to a specialist)")
+async def ask(data: AskIn, principal: CurrentPrincipal, db: DB, ctx: Ctx) -> RunOut:
+    await _gate(db, principal)
+    run = await create_run(
+        db,
+        workflow=orchestrator.WORKFLOW,
+        user=principal.user,
+        input={"request_chars": len(data.request)},
+        request_id=ctx.request_id,
+    )
+    state = orchestrator.OrchestratorState(
+        request=data.request, organization_id=data.organization_id
+    )
+    await execute(db, run, principal.user, orchestrator.GRAPH, state)
+    return await _run_out(db, run, owner=True)
+
+
 # ── Shortlist assistant ────────────────────────────────────────────────────────
 
 
@@ -416,8 +640,44 @@ async def decide(
         payload = SUBMIT_APPLICATION.input.model_validate(payload).model_dump(mode="json")
         approval.payload = payload
         approval.payload_sha256 = payload_hash(approval.action, payload)
-    elif data.cover_letter is not None or data.resume_document_id is not None:
-        raise AppError("Only application drafts can be edited.", code="edits_not_allowed")
+    elif data.decision == "approve" and approval.action == SUBMIT_PROPOSAL.name:
+        if not data.share_profile_consent:
+            raise AppError(
+                "Confirm that your profile will be shared with this client.",
+                code="consent_required",
+            )
+        if data.price is None or data.timeline_days is None:
+            raise AppError("Set your price and timeline before sending.", code="terms_required")
+        if data.resume_document_id is not None or data.clear_resume:
+            raise AppError("Proposals don't include a CV.", code="edits_not_allowed")
+        payload = dict(approval.payload)
+        payload.update(
+            share_profile_consent=True,
+            terms_confirmed=True,
+            price=str(data.price),
+            timeline_days=data.timeline_days,
+        )
+        if data.cover_letter is not None:
+            payload["cover_letter"] = data.cover_letter.strip()
+        try:
+            parsed = SUBMIT_PROPOSAL.input.model_validate(payload)
+        except ValidationError as exc:
+            raise AppError(
+                "Check the proposal: the letter needs at least 50 characters.",
+                code="invalid_proposal",
+            ) from exc
+        payload = parsed.model_dump(mode="json")
+        approval.payload = payload
+        approval.payload_sha256 = payload_hash(approval.action, payload)
+    elif (
+        data.cover_letter is not None
+        or data.resume_document_id is not None
+        or data.price is not None
+        or data.timeline_days is not None
+    ):
+        raise AppError(
+            "Only application and proposal drafts can be edited.", code="edits_not_allowed"
+        )
 
     if not await claim_approval(db, approval, principal.user, data.decision):
         raise Conflict("This action was already decided.", code="approval_closed")
@@ -436,7 +696,9 @@ async def decide(
     )
     w = WORKFLOWS[run.workflow]
     state = w.state.model_validate({**run.state, "decision": data.decision})
-    final = await execute(db, run, principal.user, w.graph, state, approval=approval)
+    final = await execute(
+        db, run, principal.user, w.graph, state, approval=approval, max_steps=w.max_steps
+    )
     # The decision belongs to this resume only; later proposals start clean.
     run.state = {**final.model_dump(mode="json"), "decision": None}
     await db.commit()
@@ -676,6 +938,21 @@ async def admin_runs(
         q = q.where(AgentRun.status == status)
     runs = (await db.scalars(q.order_by(AgentRun.created_at.desc()).limit(limit))).all()
     return [await _brief_run(db, r, owner=r.user_id == principal.user.id) for r in runs]
+
+
+@router.post("/admin/ai/triage", response_model=RunOut, summary="Prioritise the moderation queue")
+async def admin_triage(principal: CurrentPrincipal, db: DB, ctx: Ctx) -> RunOut:
+    _require_staff(principal.user)
+    await _gate(db, principal)
+    run = await create_run(
+        db,
+        workflow=triage.WORKFLOW,
+        user=principal.user,
+        input={},
+        request_id=ctx.request_id,
+    )
+    await execute(db, run, principal.user, triage.GRAPH, triage.TriageState())
+    return await _run_out(db, run, owner=True)
 
 
 @router.post("/admin/ai/knowledge/sync", summary="Re-index the help centre and record prompts")

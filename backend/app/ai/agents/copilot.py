@@ -241,18 +241,29 @@ async def draft(state: CopilotState, rt: Runtime) -> dict:
     return {"draft": text, "claims": out.claims, "draft_source": "llm"}
 
 
-async def verify(state: CopilotState, rt: Runtime) -> dict:
-    ids = {f.id for f in state.facts}
+async def check_draft(
+    db,
+    text: str,
+    claims: list[Claim],
+    facts: list[FactOut],
+    required: list[tuple[str, str]],
+) -> Check:
+    """The hallucination check shared by the copilot and the proposal assistant.
+
+    ``required`` is the listing's (slug, name) requirements. Every claim must cite known fact ids;
+    taxonomy skills named in the text but absent from the facts, and numbers that appear in no
+    fact, are flagged for the person to review.
+    """
+    ids = {f.id for f in facts}
     check = Check()
-    for c in state.claims:
+    for c in claims:
         bad = [i for i in c.fact_ids if i not in ids]
         check.unknown_fact_ids += bad
         if not c.fact_ids or len(bad) == len(c.fact_ids):
             check.unsupported_claims.append(c.sentence)
-    text = state.draft or ""
     low = text.lower()
-    have = {f.skill_slug for f in state.facts if f.skill_slug}
-    skills = (await rt.db.execute(select(Skill.slug, Skill.name, Skill.aliases))).all()
+    have = {f.skill_slug for f in facts if f.skill_slug}
+    skills = (await db.execute(select(Skill.slug, Skill.name, Skill.aliases))).all()
     for slug, name, aliases in skills:
         if slug in have:
             continue
@@ -262,18 +273,19 @@ async def verify(state: CopilotState, rt: Runtime) -> dict:
             ):
                 check.unverified_skills.append(name)
                 break
-    # Skills the job requires may be named as "keen to learn"; still flagged for the human.
-    fact_text = " ".join(f.text for f in state.facts).lower()
+    # Skills the listing requires may be named as "keen to learn"; still flagged for the human.
+    fact_text = " ".join(f.text for f in facts).lower()
     for num in sorted(set(_NUM.findall(text))):
         if num not in fact_text:
             check.unverified_numbers.append(num)
-    covered = {f.skill_slug for f in state.facts if f.skill_slug}
-    check.uncovered_requirements = [
-        n
-        for s, n in zip(state.job.required_slugs, state.job.required, strict=False)
-        if s not in covered
-    ]
+    check.uncovered_requirements = [n for s, n in required if s not in have]
     check.unverified_skills = sorted(set(check.unverified_skills))
+    return check
+
+
+async def verify(state: CopilotState, rt: Runtime) -> dict:
+    required = list(zip(state.job.required_slugs, state.job.required, strict=False))
+    check = await check_draft(rt.db, state.draft or "", state.claims, state.facts, required)
     rt.note(issues=check.issues, uncovered=len(check.uncovered_requirements))
     return {"check": check}
 

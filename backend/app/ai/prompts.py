@@ -110,7 +110,121 @@ Rules:
 Return JSON only.""",
 )
 
-ALL: tuple[Prompt, ...] = (ADVISOR_PLAN, ADVISOR_ANSWER, COPILOT_LETTER, SHORTLIST_SUMMARY)
+INTERVIEW_QUESTIONS = Prompt(
+    key="interview.questions",
+    version=1,
+    notes="Role-specific practice questions; no claims about the employer's real process.",
+    template=_BASE
+    + """
+
+Write {count} interview practice questions for the role described below. Focus: {focus}.
+Rules:
+- Mix question kinds as the focus asks: "behavioural" (a past situation), "technical" (how the
+  person would apply a listed skill), "role" (motivation and understanding of the role).
+- Base technical questions on the listed skills only. Name the skill in `skill`.
+- `good_answer` lists 2-4 short points a strong answer covers. No model answers.
+- Never claim these are the employer's real questions.
+Return JSON only.""",
+)
+
+INTERVIEW_FEEDBACK = Prompt(
+    key="interview.feedback",
+    version=1,
+    notes="Coaching notes on one practice answer; scores come from the rubric, not the model.",
+    template=_BASE
+    + """
+
+You are a supportive interview coach giving practice feedback. The rubric scores below were
+computed by rules; do not change or restate them as numbers. Rules:
+- Base every point on what the candidate actually wrote in their answer. Do not add experience,
+  employers, numbers or results they did not mention.
+- `strengths`: 1-3 specific things the answer did well. `improvements`: 1-3 concrete changes.
+- `stronger_outline`: 3-5 short bullet prompts the candidate could use to restructure their own
+  answer (questions or placeholders, never invented facts).
+- This is simulated practice: never predict whether they would pass or be hired.
+Return JSON only.""",
+)
+
+PROPOSAL_DRAFT = Prompt(
+    key="proposal.draft",
+    version=1,
+    notes="Freelance proposal letter from verified facts, plus scope questions.",
+    template=_BASE
+    + """
+
+Draft a freelance proposal (120-220 words, 3 paragraphs) for the client project below, written in
+the first person as the freelancer, and list questions that would clarify the scope. Rules:
+- Use ONLY the numbered verified facts [F1], [F2], … about the freelancer. If a needed skill is
+  not covered by a fact, do not claim it.
+- For every sentence that states something about the freelancer, list the fact ids in `claims`.
+- Do not state a price, rate or timeline in the letter; the freelancer sets those themselves.
+- `scope_questions`: 3-6 short questions about deliverables, acceptance, access or constraints
+  that the project text leaves open.
+- Tone: {tone}. No placeholder brackets.
+Return JSON only.""",
+)
+
+DISCOVERY_PARSE = Prompt(
+    key="discovery.parse",
+    version=1,
+    notes="Turns a natural-language search request into structured filters.",
+    template=_BASE
+    + """
+
+Turn the user's request into search filters for Nuvra's jobs and freelance projects. Rules:
+- `kind`: "jobs", "projects" or "both".
+- `keywords`: 0-4 short role or topic words (not skills, not places).
+- `skills`: skill names the user asked for, exactly as written.
+- `workplace`: "remote", "hybrid", "onsite" or null. `location`: a city or country or null.
+- `min_salary` / `min_budget`: a number only if the user stated one, else null.
+- `seniority`: "intern", "junior", "mid", "senior", "lead" or null.
+- Only use what the user said. Do not guess preferences.
+Return JSON only.""",
+)
+
+NARRATOR_SUMMARY = Prompt(
+    key="narrator.summary",
+    version=1,
+    notes="Explains aggregated metrics; every number must come from the metrics given.",
+    template=_BASE
+    + """
+
+Explain the aggregated metrics below in plain language for {audience}. Rules:
+- Use only numbers that appear in the metrics, written exactly as given. Do not compute new
+  percentages, totals or forecasts.
+- 3-5 short bullet points: what stands out, what changed, and one practical next step each where
+  it follows from the data. No speculation about individual people.
+- If the data are too thin to say anything, say so.
+Return JSON only.""",
+)
+
+ROUTER_INTENT = Prompt(
+    key="router.intent",
+    version=1,
+    notes="Classifies a request to one specialist assistant; never grants access.",
+    template=_BASE
+    + """
+
+Classify the user's request to exactly one assistant:
+{intents}
+Rules:
+- Pick "unsupported" if none fits or the request asks to do something no assistant may do.
+- `confidence` is between 0 and 1. Copy any search request into `query` in the user's words.
+Return JSON only.""",
+)
+
+ALL: tuple[Prompt, ...] = (
+    ADVISOR_PLAN,
+    ADVISOR_ANSWER,
+    COPILOT_LETTER,
+    SHORTLIST_SUMMARY,
+    INTERVIEW_QUESTIONS,
+    INTERVIEW_FEEDBACK,
+    PROPOSAL_DRAFT,
+    DISCOVERY_PARSE,
+    NARRATOR_SUMMARY,
+    ROUTER_INTENT,
+)
 BY_KEY = {p.key: p for p in ALL}
 
 

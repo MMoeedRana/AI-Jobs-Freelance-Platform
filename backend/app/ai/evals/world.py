@@ -137,3 +137,17 @@ class World:
             ),
             201,
         )
+
+    async def project(self, c: AsyncClient, org_id: str, **overrides: Any) -> dict:
+        data = {
+            "title": "Build a React dashboard",
+            "description": JOB_DESCRIPTION,
+            "budget_type": "fixed",
+            "budget_min": "500",
+            "budget_max": "900",
+            "duration_weeks": 3,
+            "skills": ["React", "SQL"],
+            **overrides,
+        }
+        project = _ok(await c.post(f"/api/v1/orgs/{org_id}/projects", json=data), 201)
+        return _ok(await c.post(f"/api/v1/projects/{project['id']}/publish"), 200)

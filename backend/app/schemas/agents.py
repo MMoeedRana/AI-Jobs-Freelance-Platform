@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -24,6 +25,39 @@ class CopilotIn(BaseModel):
     highlights: str | None = Field(default=None, max_length=600)
 
 
+class InterviewIn(BaseModel):
+    job_id: uuid.UUID | None = None
+    role: str | None = Field(default=None, min_length=2, max_length=80)
+    skills: list[str] = Field(default_factory=list, max_length=8)
+    focus: Literal["mixed", "behavioural", "technical"] = "mixed"
+    count: int = Field(default=5, ge=3, le=6)
+
+
+class InterviewAnswerIn(BaseModel):
+    question_id: str = Field(pattern=r"^Q[0-9]{1,2}$")
+    answer: str = Field(min_length=1, max_length=4000)
+
+
+class ProposalDraftIn(BaseModel):
+    project_id: uuid.UUID
+    tone: Literal["professional", "warm", "concise"] = "professional"
+    highlights: str | None = Field(default=None, max_length=600)
+
+
+class DiscoverIn(BaseModel):
+    request: str = Field(min_length=3, max_length=300)
+
+
+class InsightsIn(BaseModel):
+    scope: Literal["hiring", "platform"] = "hiring"
+    organization_id: uuid.UUID | None = None
+
+
+class AskIn(BaseModel):
+    request: str = Field(min_length=3, max_length=500)
+    organization_id: uuid.UUID | None = None
+
+
 class ShortlistIn(BaseModel):
     job_id: uuid.UUID
 
@@ -39,11 +73,14 @@ class DecisionIn(BaseModel):
     # The hash of the payload the person reviewed (from ApprovalOut). Edits change the payload;
     # the server recomputes the hash after applying them.
     payload_sha256: str = Field(min_length=64, max_length=64)
-    cover_letter: str | None = Field(default=None, min_length=20, max_length=5000)
+    cover_letter: str | None = Field(default=None, min_length=20, max_length=6000)
     resume_document_id: uuid.UUID | None = None
     clear_resume: bool = False
-    # Required to approve an application: the same confirmation as the apply form.
+    # Required to approve an application or proposal: the same confirmation as the forms.
     share_profile_consent: bool = False
+    # Required to approve a proposal: the freelancer states the terms themselves.
+    price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    timeline_days: int | None = Field(default=None, ge=1, le=730)
 
 
 class StepOut(BaseModel):
@@ -100,6 +137,7 @@ class RunBrief(BaseModel):
     id: uuid.UUID
     workflow: str
     workflow_label: str
+    parent_run_id: uuid.UUID | None = None
     status: str
     mode: str | None
     subject_type: str | None

@@ -8,17 +8,14 @@ from typing import Literal
 
 from fastapi import APIRouter, Query
 from sqlalchemy import Select, any_, delete, desc, func, or_, select
-from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DB, Ctx, CurrentPrincipal, OptionalPrincipal
 from app.core.config import get_settings
-from app.core.errors import AppError, Conflict, NotFound
+from app.core.errors import AppError, NotFound
 from app.core.redis import enforce_rate_limit
 from app.core.security import utcnow
 from app.models import (
     BudgetType,
-    OrganizationMember,
-    OrgRole,
     Project,
     ProjectSkill,
     ProjectStatus,
@@ -39,9 +36,10 @@ from app.schemas.marketplace import (
     StatusChange,
 )
 from app.services import marketplace as mk
-from app.services.access import ALL_ROLES, CLIENT_ROLES, member_org_ids, membership, require_member
+from app.services import proposals as proposal_svc
+from app.services.access import ALL_ROLES, CLIENT_ROLES, member_org_ids, require_member
 from app.services.audit import audit
-from app.services.messaging import conversation_id_for, open_conversation
+from app.services.messaging import conversation_id_for
 from app.services.notify import notify
 from app.services.pagination import next_offset_cursor, offset_from
 from app.services.quality import check_listing, has_blocking
@@ -420,18 +418,6 @@ async def change_project_status(
 # ── Proposals ──────────────────────────────────────────────────────────────────
 
 
-async def _client_contacts(db, p: Project) -> list[uuid.UUID]:
-    if p.created_by_id and await membership(db, p.created_by_id, p.organization_id):
-        return [p.created_by_id]
-    rows = await db.scalars(
-        select(OrganizationMember.user_id).where(
-            OrganizationMember.organization_id == p.organization_id,
-            OrganizationMember.role.in_([OrgRole.OWNER, OrgRole.ADMIN]),
-        )
-    )
-    return list(rows.all())
-
-
 async def _proposals_out(db, props: list[Proposal], *, org_view: bool) -> list[ProposalOut]:
     if not props:
         return []
@@ -490,64 +476,14 @@ async def submit_proposal(
     user = principal.user
     limit, window = get_settings().rate_limit_write
     await enforce_rate_limit("write", str(user.id), limit, window)
-    p = await db.get(Project, project_id)
-    if p is None or p.status != ProjectStatus.OPEN:
-        raise NotFound("Project not found.")
-    if await membership(db, user.id, p.organization_id):
-        raise AppError("You can't send a proposal to your own workspace.", code="own_project")
-    existing = await db.scalar(
-        select(Proposal).where(Proposal.project_id == p.id, Proposal.freelancer_id == user.id)
-    )
-    if existing and existing.status != ProposalStatus.WITHDRAWN:
-        raise Conflict("You've already sent a proposal for this project.", code="already_proposed")
-    if existing:
-        existing.status = ProposalStatus.SUBMITTED
-        existing.status_reason = None
-        existing.cover_letter = data.cover_letter
-        existing.price = data.price
-        existing.timeline_days = data.timeline_days
-        prop = existing
-    else:
-        prop = Proposal(
-            project_id=p.id,
-            organization_id=p.organization_id,
-            freelancer_id=user.id,
-            cover_letter=data.cover_letter,
-            price=data.price,
-            timeline_days=data.timeline_days,
-        )
-        db.add(prop)
-        try:
-            await db.flush()
-        except IntegrityError as exc:
-            await db.rollback()
-            raise Conflict(
-                "You've already sent a proposal for this project.", code="already_proposed"
-            ) from exc
-        await open_conversation(
-            db,
-            organization_id=p.organization_id,
-            subject=p.title,
-            participants=[user.id, *await _client_contacts(db, p)],
-            proposal_id=prop.id,
-        )
-    notify(
+    prop = await proposal_svc.submit_proposal(
         db,
-        await _client_contacts(db, p),
-        kind="proposal.received",
-        title=f"New proposal for {p.title}",
-        body=user.full_name,
-        link=f"/app/client/{p.id}",
-    )
-    audit(
-        db,
-        "proposal.created",
-        actor_id=user.id,
-        organization_id=p.organization_id,
-        target_type="proposal",
-        target_id=str(prop.id),
+        user,
+        project_id,
+        cover_letter=data.cover_letter,
+        price=data.price,
+        timeline_days=data.timeline_days,
         ip=ctx.ip,
-        project_id=str(p.id),
     )
     await db.commit()
     await db.refresh(prop)

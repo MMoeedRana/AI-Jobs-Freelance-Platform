@@ -486,6 +486,18 @@ def test_prompt_templates_are_pinned_to_their_versions():
             "shortlist.summary",
             1,
         ): "b27f579289ef51c695ba444da76d5d6804e2ac7f29deaee2c3b35af7fae0cb70",
+        (
+            "interview.questions",
+            1,
+        ): "905073854a997ed35f2ea23c5a6d679a5f5f2863397313e587eb7ec2231c7d09",
+        (
+            "interview.feedback",
+            1,
+        ): "80be9578d5f8496540cd66a9b225c57f7b70040a92a621e9eacd1237d6a00dc7",
+        ("proposal.draft", 1): "98d06d7eb050a006dad074e4705b0458b7a9e736bef82e7e941cbf317df72bb1",
+        ("discovery.parse", 1): "9082efe96d804c690f7297635e93dcad678bec0843228a5ff6e6248962f190ae",
+        ("narrator.summary", 1): "911195ee27cb1b3433b594b50e1ff50808464945c02e2e197cf00b58459f0949",
+        ("router.intent", 1): "7c9d36de07edffda56202baeaf73bbf2640943619b2f351f57fd2c6f4f139042",
     }
     assert {(p.key, p.version): p.sha256 for p in ALL} == pinned
 
@@ -511,7 +523,21 @@ async def test_offline_evaluations_meet_their_thresholds(tmp_path):
     CI even before the separate report step runs."""
     from app.ai.evals.runner import run_suites, write_report
 
-    report = await run_suites(["injection", "advisor", "copilot", "shortlist", "permissions"])
+    report = await run_suites(
+        [
+            "injection",
+            "advisor",
+            "copilot",
+            "shortlist",
+            "permissions",
+            "intent",
+            "discovery",
+            "interview",
+            "proposal",
+            "triage",
+            "narrator",
+        ]
+    )
     write_report(report, tmp_path)
     failed = {
         s["name"]: [c for c in s["cases"] if not c["passed"]] or s["error"] or s["thresholds"]
@@ -519,4 +545,4 @@ async def test_offline_evaluations_meet_their_thresholds(tmp_path):
         if not s["passed"]
     }
     assert not failed, failed
-    assert (tmp_path / "latest.md").read_text().count("PASS") >= 5
+    assert (tmp_path / "latest.md").read_text().count("PASS") >= 11

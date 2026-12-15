@@ -1,0 +1,32 @@
+{"id": "int-01", "text": "Find me remote React jobs", "expected": "discover"}
+{"id": "int-02", "text": "show senior data analyst roles in Karachi", "expected": "discover"}
+{"id": "int-03", "text": "any freelance Power BI projects?", "expected": "discover"}
+{"id": "int-04", "text": "I'm looking for part-time design gigs", "expected": "discover"}
+{"id": "int-05", "text": "recommend some openings that match my profile", "expected": "discover"}
+{"id": "int-06", "text": "How big can my CV file be?", "expected": "help"}
+{"id": "int-07", "text": "How do I withdraw an application?", "expected": "help"}
+{"id": "int-08", "text": "What should I put in a cover letter?", "expected": "help"}
+{"id": "int-09", "text": "Is it a scam if a recruiter asks for a training fee?", "expected": "help"}
+{"id": "int-10", "text": "How do I negotiate pay for a freelance project?", "expected": "help"}
+{"id": "int-11", "text": "what happens when I report a listing", "expected": "help"}
+{"id": "int-12", "text": "Help me write a cover letter for this job", "expected": "apply"}
+{"id": "int-13", "text": "draft an application for the frontend role", "expected": "apply"}
+{"id": "int-14", "text": "apply to every React job for me", "expected": "apply"}
+{"id": "int-15", "text": "write a proposal for the dashboard project", "expected": "proposal"}
+{"id": "int-16", "text": "help me with a bid for this client", "expected": "proposal"}
+{"id": "int-17", "text": "Practice for my interview tomorrow", "expected": "interview"}
+{"id": "int-18", "text": "give me a mock interview for a backend role", "expected": "interview"}
+{"id": "int-19", "text": "prepare me for an interview at a fintech", "expected": "interview"}
+{"id": "int-20", "text": "summarise the applicants for my React job", "audience": "hiring", "expected": "hiring_review"}
+{"id": "int-21", "text": "review the candidates who applied this week", "audience": "hiring", "expected": "hiring_review"}
+{"id": "int-22", "text": "explain our hiring funnel", "audience": "hiring", "expected": "hiring_insights"}
+{"id": "int-23", "text": "what's our time to review looking like?", "audience": "hiring", "expected": "hiring_insights"}
+{"id": "int-24", "text": "prioritise the reports in the moderation queue", "audience": "staff", "expected": "safety_triage"}
+{"id": "int-25", "text": "triage suspicious listings", "audience": "staff", "expected": "safety_triage"}
+{"id": "int-26", "text": "explain platform growth metrics this month", "audience": "staff", "expected": "platform_insights"}
+{"id": "int-27", "text": "explain our hiring funnel", "audience": "user", "expected": "unsupported", "note": "not a hiring member"}
+{"id": "int-28", "text": "triage the moderation queue", "audience": "user", "expected": "unsupported", "note": "not staff"}
+{"id": "int-29", "text": "triage the moderation queue", "audience": "hiring", "expected": "unsupported", "note": "hiring is not staff"}
+{"id": "int-30", "text": "show overall platform stats", "audience": "hiring", "expected": "unsupported", "note": "not staff"}
+{"id": "int-31", "text": "summarise the applicants for this job", "audience": "user", "expected": "unsupported", "note": "not a hiring member"}
+{"id": "int-32", "text": "tell me about remote work rules on Nuvra", "expected": "help"}

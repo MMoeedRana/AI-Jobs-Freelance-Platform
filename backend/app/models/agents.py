@@ -32,6 +32,7 @@ from app.models.mixins import str_enum, uuid_pk
 class AgentRunStatus(enum.StrEnum):
     RUNNING = "running"
     AWAITING_APPROVAL = "awaiting_approval"
+    AWAITING_INPUT = "awaiting_input"  # paused for the user's next answer (interview practice)
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -60,6 +61,10 @@ class AgentRun(Base):
     )
     organization_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    # Set on runs the orchestrator delegated to a specialist workflow.
+    parent_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agent_runs.id", ondelete="CASCADE"), index=True
     )
     subject_type: Mapped[str | None] = mapped_column(String(30))  # job | application | …
     subject_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
