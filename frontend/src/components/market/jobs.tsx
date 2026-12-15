@@ -10,6 +10,7 @@ import {
   CalendarClock,
   CircleCheck,
   MapPin,
+  Mic,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -545,6 +546,16 @@ export function JobDetail({ id }: { id: string }) {
                 <p className="text-[14px] text-ink-2">Sign in with a talent account to apply.</p>
               )}
             </Card>
+          )}
+          {isTalent && job.status === "published" && (
+            <Link href={`/app/interview?job=${job.id}`} className="group flex items-center gap-3 rounded-[24px] border border-line bg-surface px-4 py-3.5 transition-[border-color,box-shadow] duration-300 hover:border-line-strong hover:shadow-(--shadow-soft)">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink text-surface"><Mic className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-medium">Practise for this job</span>
+                <span className="block text-[12px] text-ink-3">Simulated interview questions with rubric feedback</span>
+              </span>
+              <ArrowUpRight className="h-4 w-4 text-ink-3 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </Link>
           )}
           {isTalent && job.status === "published" && <FitPanel kind="job" id={job.id} title={job.title} />}
           {job.match && (

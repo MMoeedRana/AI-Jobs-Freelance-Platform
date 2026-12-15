@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 const STATUS_TONE: Record<RunBrief["status"], Tone> = {
   running: "dusk",
   awaiting_approval: "warning",
+  awaiting_input: "dusk",
   completed: "success",
   failed: "danger",
   cancelled: "neutral",

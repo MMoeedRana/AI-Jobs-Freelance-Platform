@@ -157,7 +157,7 @@ def template_letter(state: ProposalState) -> tuple[str, list[Claim]]:
     p1 = f"I'd like to help with {p.title}."
     head = by_kind.get("headline", [])
     if head:
-        s = f"I describe myself as {head[0].text.removeprefix('Headline: ').strip()}."
+        s = f"I describe myself as: {head[0].text.removeprefix('Headline: ').strip()}."
         p1 += " " + s
         claims.append(Claim(sentence=s, fact_ids=[head[0].id]))
     parts: list[str] = []

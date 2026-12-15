@@ -35,14 +35,19 @@ export function RunsList() {
               { value: "all", label: "All" },
               { value: "career_assistant", label: "Career coach" },
               { value: "application_copilot", label: "Copilot" },
+              { value: "orchestrator", label: "Ask Nuvra AI" },
+              { value: "job_discovery", label: "Discovery" },
+              { value: "interview_coach", label: "Interview" },
+              { value: "proposal_assistant", label: "Proposals" },
               { value: "shortlist_assistant", label: "Shortlist" },
+              { value: "analytics_narrator", label: "Insights" },
             ]}
           />
           {res.error && <ErrorState message={res.error.message} onRetry={() => void res.reload()} />}
           {!res.data ? (
             <ListSkeleton />
           ) : res.data.length === 0 ? (
-            <EmptyState icon={<ListTree className="h-5 w-5" />} title="Nothing here yet" body="Ask the career coach a question or draft an application with the copilot — each task appears here with its full trace." />
+            <EmptyState icon={<ListTree className="h-5 w-5" />} title="Nothing here yet" body="Ask Nuvra AI, practise an interview or draft with the copilot — each task appears here with its full trace." />
           ) : (
             <ul className="space-y-2.5">
               {res.data.map((r, i) => (
@@ -76,6 +81,7 @@ export function RunRow({ run: r, index, href }: { run: RunBrief; index: number; 
               <span className="text-[12px] font-medium text-ink-3">{r.workflow_label}</span>
               <RunStatusBadge status={r.status} />
               <ModeBadge mode={r.mode} />
+              {r.parent_run_id && <span className="text-[11.5px] text-ink-3">via Ask Nuvra AI</span>}
             </div>
             <p className="mt-1 truncate text-[14.5px] font-medium group-hover:text-ember-600">{r.title ?? r.workflow_label}</p>
           </div>
@@ -129,6 +135,7 @@ export function RunTrace({ id, backHref = "/app/ai/runs" }: { id: string; backHr
   for (const t of run.tool_calls) toolsByStep.set(t.step_seq ?? 0, [...(toolsByStep.get(t.step_seq ?? 0) ?? []), t]);
   const denied = run.tool_calls.filter((t) => t.status !== "ok").length;
   const writes = run.tool_calls.filter((t) => t.kind === "write" && t.status === "ok").length;
+  const childRun = run.workflow === "orchestrator" ? ((run.output as { child_run_id?: string | null } | null)?.child_run_id ?? null) : null;
 
   return (
     <div className="space-y-5">
@@ -144,7 +151,11 @@ export function RunTrace({ id, backHref = "/app/ai/runs" }: { id: string; backHr
         <motion.h1 className="text-display mt-2 text-[clamp(1.6rem,3.6vw,2.6rem)]" initial={{ opacity: 0, y: 10, filter: "blur(6px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.8, ease: EASE }}>
           {run.title ?? "Run trace"}
         </motion.h1>
-        <p className="mt-1 text-[13px] text-ink-3">Started {timeAgo(run.created_at)} · run {run.id.slice(0, 8)}</p>
+        <p className="mt-1 text-[13px] text-ink-3">
+          Started {timeAgo(run.created_at)} · run {run.id.slice(0, 8)}
+          {run.parent_run_id && <> · <Link href={`/app/ai/runs/${run.parent_run_id}`} className="font-medium text-ember-600 hover:underline">started by Ask Nuvra AI</Link></>}
+          {childRun && <> · <Link href={`/app/ai/runs/${childRun}`} className="font-medium text-ember-600 hover:underline">open the specialist run</Link></>}
+        </p>
       </header>
       {run.error_message && (
         <p role="alert" className="rounded-2xl bg-warning-soft px-4 py-3 text-[13.5px] text-warning">

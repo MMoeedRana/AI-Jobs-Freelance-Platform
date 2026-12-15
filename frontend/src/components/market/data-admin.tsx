@@ -17,6 +17,7 @@ import { shortDate, timeAgo } from "@/lib/format";
 import type { IngestionRun, IngestionSource, ModelMetrics, ModelVersion, ModelVersionDetail } from "@/lib/types";
 import { errorMessage, useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
+import { NarratorPanel } from "@/components/ai/views";
 
 const sourceTone: Record<IngestionSource["status"], Tone> = { approved: "success", pending_review: "warning", paused: "neutral" };
 const sourceLabel: Record<IngestionSource["status"], string> = { approved: "Approved", pending_review: "Needs terms review", paused: "Paused" };
@@ -658,6 +659,7 @@ function InsightsView() {
   const d = res.data;
   return (
     <div className="space-y-4">
+      <NarratorPanel scope="platform" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatTile label="Live platform jobs" value={d.listings.platform} index={0} />
         <StatTile label="Live partner listings" value={d.listings.external} index={1} />

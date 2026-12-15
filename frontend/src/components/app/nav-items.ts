@@ -15,6 +15,7 @@ import {
   Send,
   Settings,
   ShieldCheck,
+  Sparkles,
   UserRound,
   Users,
 } from "lucide-react";
@@ -37,6 +38,7 @@ const dashboard: NavItem = { href: "/app", label: "Dashboard", short: "Home", ic
 const messages: NavItem = { href: "/app/messages", label: "Messages", short: "Inbox", icon: MessageSquare, mobile: true, badge: "messages" };
 const settings: NavItem = { href: "/app/settings", label: "Settings", short: "Settings", icon: Settings };
 const help: NavItem = { href: "/app/help", label: "Help centre", short: "Help", icon: LifeBuoy };
+const askAI: NavItem = { href: "/app/ai", label: "Ask Nuvra AI", short: "Ask AI", icon: Sparkles };
 const aiActivity: NavItem = { href: "/app/ai/runs", label: "AI activity", short: "AI", icon: ListTree };
 
 const talentSections: NavSection[] = [
@@ -60,6 +62,7 @@ const talentSections: NavSection[] = [
   {
     label: "Grow · AI",
     items: [
+      askAI,
       { href: "/app/cv", label: "Resume centre", short: "CV", icon: FileText },
       { href: "/app/interview", label: "Mock interview", short: "Interview", icon: Mic },
       { href: "/app/coach", label: "Career coach", short: "Coach", icon: Compass },
@@ -91,7 +94,7 @@ export function navFor(user: User | null): NavSection[] {
     ],
   };
   if (user?.account_type === "employer") {
-    return [{ label: "Workspace", items: [dashboard, ...workspaceItems, messages] }, account];
+    return [{ label: "Workspace", items: [dashboard, ...workspaceItems, messages, askAI] }, account];
   }
   const sections = [...talentSections];
   if (user?.organizations.length) sections.splice(2, 0, { label: "Your workspace", items: workspaceItems.map((i) => ({ ...i, mobile: false })) });
@@ -106,5 +109,6 @@ export function mobileNav(user: User | null): NavItem[] {
 }
 
 export function isActive(pathname: string, href: string) {
-  return href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`);
+  if (href === "/app" || href === "/app/ai") return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
 }

@@ -153,6 +153,17 @@ function ReviewCard({ review: r, index, editable, onPropose }: { review: Review;
             </ul>
           </details>
         )}
+        {r.interview_questions && r.interview_questions.length > 0 && (
+          <details className="group mt-2">
+            <summary className="cursor-pointer list-none text-[12.5px] font-medium text-ink-2 hover:text-ink">
+              <span className="inline-block transition-transform group-open:rotate-90">›</span> Interview questions ({r.interview_questions.length})
+            </summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12.5px] leading-snug text-ink-2">
+              {r.interview_questions.map((q) => <li key={q}>{q}</li>)}
+            </ol>
+            <p className="mt-1.5 text-[11px] text-ink-4">Built from the skills matched and missing above — the same for every applicant with the same coverage.</p>
+          </details>
+        )}
         {editable && r.allowed_stages.length > 0 && (
           <div className="mt-4 border-t border-line pt-3">
             {picking ? (

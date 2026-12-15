@@ -174,7 +174,7 @@ def template_letter(state: CopilotState) -> tuple[str, list[Claim]]:
     p1 = f"I'm applying for the {job.title} role at {job.organization}."
     head = by_kind.get("headline", [])
     if head:
-        s = f"I currently describe myself as {head[0].text.removeprefix('Headline: ').strip()}."
+        s = f"I currently describe myself as: {head[0].text.removeprefix('Headline: ').strip()}."
         p1 += " " + s
         claims.append(Claim(sentence=s, fact_ids=[head[0].id]))
     p2_parts = []

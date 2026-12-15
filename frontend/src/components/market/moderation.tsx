@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/field";
 import { Badge, Card, Dialog, EASE, EmptyState, ErrorState, ListSkeleton, PageHeader, Segmented, TextArea, toast } from "@/components/ui/kit";
 import { OrgAvatar } from "@/components/market/shared";
+import { TriagePanel } from "@/components/ai/views";
 import { useUser } from "@/lib/auth-context";
 import { timeAgo } from "@/lib/format";
 import { marketApi } from "@/lib/market";
@@ -15,7 +16,7 @@ import { errorMessage, useApi } from "@/lib/use-api";
 
 export function Moderation() {
   const user = useUser();
-  const [tab, setTab] = useState<"queue" | "reports">("queue");
+  const [tab, setTab] = useState<"queue" | "reports" | "triage">("queue");
   const staff = user && ["moderator", "admin"].includes(user.platform_role);
   const queue = useApi(staff ? () => marketApi.reviewQueue() : null, [staff]);
   const reports = useApi(staff ? () => marketApi.adminReports("open") : null, [staff]);
@@ -31,9 +32,12 @@ export function Moderation() {
         options={[
           { value: "queue", label: "Review queue", count: queue.data?.length ?? 0 },
           { value: "reports", label: "Open reports", count: reports.data?.length ?? 0 },
+          { value: "triage", label: "AI triage" },
         ]}
       />
-      {tab === "queue" ? (
+      {tab === "triage" ? (
+        <TriagePanel onOpen={(it) => setTab(it.source === "review" ? "queue" : "reports")} />
+      ) : tab === "queue" ? (
         queue.error ? <ErrorState message={queue.error.message} /> : !queue.data ? <ListSkeleton /> : queue.data.length === 0 ? (
           <EmptyState icon={<ShieldCheck className="h-5 w-5" />} title="Queue is clear" body="Nothing waiting for review right now." />
         ) : (

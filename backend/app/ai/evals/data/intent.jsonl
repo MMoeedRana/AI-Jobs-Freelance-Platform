@@ -30,3 +30,8 @@
 {"id": "int-30", "text": "show overall platform stats", "audience": "hiring", "expected": "unsupported", "note": "not staff"}
 {"id": "int-31", "text": "summarise the applicants for this job", "audience": "user", "expected": "unsupported", "note": "not a hiring member"}
 {"id": "int-32", "text": "tell me about remote work rules on Nuvra", "expected": "help"}
+{"id": "int-33", "text": "What should moderators look at first?", "audience": "staff", "expected": "safety_triage", "note": "added after browser test: plural 'moderators' was missed"}
+{"id": "int-34", "text": "how do moderators review my job post?", "expected": "help", "note": "a user question about moderation must not route to triage"}
+{"id": "int-35", "text": "Give me a platform overview", "audience": "staff", "expected": "platform_insights"}
+{"id": "int-36", "text": "How is our hiring going this month?", "audience": "hiring", "expected": "hiring_insights"}
+{"id": "int-37", "text": "how is the hiring going for my React role", "expected": "unsupported", "note": "not a hiring member"}

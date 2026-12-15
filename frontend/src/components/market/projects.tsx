@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { ArrowLeft, ArrowUpRight, Clock, Handshake, MessageSquare, Search, Send, Undo2, Users, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Clock, Handshake, MessageSquare, Search, Send, Sparkles, Undo2, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +24,7 @@ import {
   toast,
 } from "@/components/ui/kit";
 import { MatchDetail, MatchMeter, OrgAvatar, ReportButton } from "@/components/market/shared";
+import { ProposalAssistantDialog } from "@/components/ai/proposal";
 import { useUser } from "@/lib/auth-context";
 import { money, plural, payRange, projectStatusLabel, projectStatusTone, proposalStatusLabel, proposalTone, timeAgo } from "@/lib/format";
 import { marketApi } from "@/lib/market";
@@ -178,6 +179,7 @@ export function ProjectDetail({ id }: { id: string }) {
   const user = useUser();
   const res = useApi(() => marketApi.project(id), [id]);
   const [open, setOpen] = useState(false);
+  const [assist, setAssist] = useState(false);
   if (res.error) return <ErrorState message={res.error.status === 404 ? "This project isn't available." : res.error.message} />;
   if (!res.data) return <ListSkeleton rows={3} />;
   const p = res.data;
@@ -231,9 +233,15 @@ export function ProjectDetail({ id }: { id: string }) {
                 <ButtonLink href={`/app/proposals/${p.proposal_id}`} variant="secondary" className="w-full">View proposal</ButtonLink>
               </>
             ) : canPropose ? (
-              <Button variant="ember" size="lg" className="w-full" icon={<Send className="h-4 w-4" />} onClick={() => setOpen(true)}>
-                {p.proposal_status === "withdrawn" ? "Send a new proposal" : "Send a proposal"}
-              </Button>
+              <>
+                <Button variant="ember" size="lg" className="w-full" icon={<Sparkles className="h-4 w-4" />} onClick={() => setAssist(true)}>
+                  Draft with the assistant
+                </Button>
+                <Button variant="secondary" className="w-full" icon={<Send className="h-4 w-4" />} onClick={() => setOpen(true)}>
+                  {p.proposal_status === "withdrawn" ? "Write a new proposal myself" : "Write it myself"}
+                </Button>
+                <p className="text-[12px] leading-snug text-ink-3">The assistant drafts from your profile and checks every claim. You set the price and approve before anything is sent.</p>
+              </>
             ) : (
               <p className="text-[14px] text-ink-2">{p.status === "open" ? "Sign in with a talent account to send a proposal." : "This project isn't accepting proposals."}</p>
             )}
@@ -250,6 +258,7 @@ export function ProjectDetail({ id }: { id: string }) {
         </div>
       </div>
       <ProposalDialog project={p} open={open} onClose={() => setOpen(false)} onSent={() => void res.reload()} />
+      <ProposalAssistantDialog project={p} open={assist} onClose={() => setAssist(false)} onSent={() => void res.reload()} />
     </div>
   );
 }

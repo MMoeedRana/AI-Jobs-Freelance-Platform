@@ -1,19 +1,17 @@
 import type { Metadata } from "next";
-import { Mic } from "lucide-react";
-import { ComingSoon } from "@/components/app/coming-soon";
+import { Suspense } from "react";
+import { InterviewCoach } from "@/components/ai/interview";
+import { ListSkeleton } from "@/components/ui/kit";
 
 export const metadata: Metadata = { title: "Interview coach" };
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/app/interview">) {
   return (
-    <ComingSoon
-      icon={<Mic className="h-5 w-5" />}
-      eyebrow="Interview coach"
-      title="Practise until it"
-      accent="flows."
-      body="Role-specific practice questions with rubric-based, clearly-labelled simulated feedback."
-      phase="Phase 4"
-      items={["Questions generated from the job description", "Structured feedback against a rubric", "Personal study plan", "No outcome guarantees \u2014 honest coaching"]}
-    />
+    <Suspense fallback={<ListSkeleton rows={3} />}>
+      {searchParams.then((sp) => {
+        const job = typeof sp.job === "string" ? sp.job : undefined;
+        return <InterviewCoach key={job ?? "free"} jobId={job} />;
+      })}
+    </Suspense>
   );
 }

@@ -63,6 +63,7 @@ import { marketApi } from "@/lib/market";
 import type { Application, Job, JobInput, JobStatus, QualityFlag, Stage } from "@/lib/types";
 import { errorMessage, useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
+import { NarratorPanel } from "@/components/ai/views";
 
 /* ── Jobs overview ────────────────────────────────────────────────────────── */
 
@@ -93,6 +94,7 @@ export function HiringJobs() {
       >
         <div className="mt-4"><WorkspaceSwitcher /></div>
       </PageHeader>
+      {hire && all.length > 0 && <NarratorPanel key={ws.id} scope="hiring" organizationId={ws.id} />}
       <Segmented
         label="Filter jobs"
         value={tab}

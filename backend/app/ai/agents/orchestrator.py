@@ -72,7 +72,7 @@ INTENTS: dict[str, Intent] = {
             "proposal",
             "Drafting a freelance proposal for a specific project.",
             href="/app/projects",
-            label="Choose a project, then 'Draft a proposal'",
+            label="Choose a project, then 'Draft with the assistant'",
         ),
         Intent(
             "hiring_review",
@@ -110,7 +110,8 @@ _RULES: list[tuple[str, re.Pattern]] = [
         "safety_triage",
         re.compile(
             r"\b(moderation|moderate|triage|suspicious (listings?|jobs?)|"
-            r"(prioriti[sz]e|rank|sort)\b.*\breports?|report queue|review queue)\b",
+            r"(prioriti[sz]e|rank|sort)\b.*\breports?|report queue|review queue|"
+            r"what should (moderators|the moderators|we) (look at|review|check|handle) first)\b",
             re.I,
         ),
     ),
@@ -118,7 +119,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
         "platform_insights",
         re.compile(
             r"\b(platform|site-?wide|overall|across nuvra)\b.*\b(metrics|stats|"
-            r"statistics|numbers|trends?|growth|insights?)\b",
+            r"statistics|numbers|trends?|growth|insights?|overview|health)\b",
             re.I,
         ),
     ),
@@ -127,7 +128,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
         re.compile(
             r"\b(funnel|time to (hire|review)|hiring (stats|metrics|numbers|"
             r"trends?|insights?|performance)|(applicant|application) (numbers|"
-            r"stats|trends?))\b",
+            r"stats|trends?)|how (is|are) (our|my|the) hiring (going|doing))\b",
             re.I,
         ),
     ),

@@ -199,7 +199,7 @@ export function CopilotDialog({ job, open, onClose, onApplied }: { job: Job; ope
   );
 }
 
-function CheckPanel({ check, fit }: { check: DraftCheck; fit: CopilotOutput["fit"] }) {
+export function CheckPanel({ check, fit, owner = "your profile" }: { check: DraftCheck; fit: { band_label?: string; matched: string[]; missing: string[] } | null; owner?: string }) {
   const rows: { label: string; items: string[]; tone: "danger" | "warning" }[] = [
     { label: "Claims without a matching fact", items: check.unsupported_claims, tone: "danger" },
     { label: "Skills not on your profile", items: check.unverified_skills, tone: "warning" },
@@ -211,7 +211,7 @@ function CheckPanel({ check, fit }: { check: DraftCheck; fit: CopilotOutput["fit
       <div className={cn("rounded-[20px] px-4 py-3", issues ? "bg-warning-soft" : "bg-success-soft")}>
         <p className={cn("flex items-center gap-2 text-[14px] font-medium", issues ? "text-warning" : "text-success")}>
           {issues ? <TriangleAlert className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
-          {issues ? `${issues} thing${issues === 1 ? "" : "s"} to check` : "Every claim matches your profile"}
+          {issues ? `${issues} thing${issues === 1 ? "" : "s"} to check` : `Every claim matches ${owner}`}
         </p>
         <p className="mt-1 text-[12px] text-ink-2">Checked against the facts on your profile, not the model&apos;s memory.</p>
       </div>
@@ -230,7 +230,7 @@ function CheckPanel({ check, fit }: { check: DraftCheck; fit: CopilotOutput["fit
       )}
       {fit && (
         <div className="rounded-[20px] border border-line p-3.5">
-          <p className="text-[12.5px] font-medium text-ink-2">Skill fit · {fit.band_label}</p>
+          <p className="text-[12.5px] font-medium text-ink-2">Skill fit{fit.band_label ? ` · ${fit.band_label}` : ""}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {fit.matched.map((s) => <span key={s} className="rounded-full bg-success-soft px-2 py-0.5 text-[11.5px] text-success">{s}</span>)}
             {fit.missing.map((s) => <span key={s} className="rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11.5px] text-ink-3">{s}</span>)}
