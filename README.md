@@ -3,7 +3,7 @@
 > **Working title.** A multi-tenant recruitment + freelance marketplace with explainable matching,
 > CV intelligence and human-approved AI workflows. Built from the *Product Master Blueprint*.
 
-**Status: Phase 3 — Data, ML & Document Intelligence ✅** · Phase 1 ✅ · Phase 2 ✅ · Phase 4 next
+**Status: Phase 4 — Agentic AI & RAG ✅** · Phase 1 ✅ · Phase 2 ✅ · Phase 3 ✅ · Phase 5 next
 
 | Layer | Technology |
 |---|---|
@@ -93,7 +93,7 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 | 1 | Foundation: design system, landing, auth, app shell, DB + migrations, pgvector, AI router, Celery, CI, docs | ✅ |
 | 2 | Core marketplace: profiles, orgs, jobs, projects, search, applications, proposals, messaging, admin | ✅ |
 | 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, job ingestion, scikit-learn job-fit model, recommendations, EDA | ✅ |
-| 4 | Agentic AI & RAG: LangGraph workflows, copilots, citations, approvals, evaluations | 🟡 part 1 done (coach, copilot, shortlist, RAG, evals); part 2 next |
+| 4 | Agentic AI & RAG: LangGraph workflows, copilots, citations, approvals, evaluations | ✅ part 1 (coach, copilot, shortlist, RAG, evals) · part 2 (interview, proposals, discovery, triage, insights, router) |
 | 5 | Production readiness & launch | |
 
 ## Phase 2 — what's in it
@@ -286,7 +286,57 @@ no-model cases against your configured providers.
 
 Staff see the **AI** tab in Data & ML: providers, workflow outcomes, refused tool calls, approvals,
 knowledge-base counts and the latest evaluation report. The seed script indexes the help centre and
-records prompt versions. Mock interviews, proposals, discovery and the remaining agents arrive in
-Phase 4 part 2.
+records prompt versions.
+
+## Phase 4 — the remaining assistants (part 2)
+
+Six more workflows complete the blueprint's agent list. Like part 1, each one works without an AI
+key, and model output is checked against data before anyone sees it.
+
+| Assistant | Who | What it does | Guardrail |
+|---|---|---|---|
+| **Interview coach** (`/app/interview`, or *Practise for this job* on a job page) | Talent | Asks 3–6 questions for a job or a role (behavioural, technical, about the role), scores each answer against a fixed 5-part rubric, lets you retry, then builds a study plan with reading from the career guides. | Scores come from rules, so the same answer always gets the same score. Model notes that mention things you didn't say are dropped. Every screen says *simulated practice* and makes no outcome claims. |
+| **Proposal assistant** (project page → *Draft with the assistant*) | Talent | Drafts a proposal from your profile facts, flags unsupported claims, lists scope questions and a checklist, and suggests a price and timeline from the client's own budget. | Nothing is sent until you approve. You set the price and timeline, and confirm profile sharing. |
+| **Job discovery** (via *Ask Nuvra AI*) | Everyone | Turns "remote React jobs over 80k" into filters, searches jobs, partner listings and projects, and explains each fit. Results can be saved in place. | A filter the model suggests is kept only if your own words back it. If nothing matches, filters are loosened once and the page says so. |
+| **Safety triage** (Moderation → *AI triage*) | Staff | Orders open reports and listings awaiting review by risk: report reasons, payment or off-platform requests, many reporters, new workspaces, waiting time. Each score lists its signals. | Suggests an order only. Moderators decide everything in the normal screens. |
+| **Analytics narrator** (Hiring page, Data & ML → *Insights*) | Hiring roles, staff | Writes a short plain-language read of pipeline or platform numbers, with follow-up questions. | Every number in the text must match a computed metric, or the line is removed. If too few lines survive, it falls back to a template. |
+| **Ask Nuvra AI** (`/app/ai`) | Everyone | One box that routes a request to the right assistant and shows its result inline, or links to the page where the task is done. | It only routes to assistants your account may use. Staff and hiring requests from other users are declined. Specialist runs are child runs, linked both ways in AI activity. |
+
+The shortlist assistant also suggests **interview questions** per applicant, built from the skills
+they match and miss.
+
+**Runtime changes.** A run can now wait for user input (`awaiting_input`), which the interview
+coach uses between answers. The interview coach also allows more steps than the default.
+Routed runs record `parent_run_id`, and child runs don't count against the daily run limit twice.
+
+**Evaluations** — 6 new suites, all run in CI with the scripted model:
+
+| Suite | What it checks | Result |
+|---|---|---|
+| Intent (37 requests) | Rule routing; forbidden routes for users without access; end-to-end delegation | accuracy 1.0 · forbidden routes 0 |
+| Discovery (16 + 5 model cases) | Filters parsed from text; invented model filters blocked | field accuracy 1.0 · invented filters blocked 1.0 |
+| Interview (15 labelled answers) | Rubric level vs. a human label; determinism; *simulated* label on every output | level accuracy 0.93 · deterministic 1.0 |
+| Proposal (2 end-to-end flows) | Consent, terms and payload checks; planted fabrications; injected project text | 2/2 · fabrication recall 1.0 |
+| Triage (12 items) | Pairwise risk order; band for each item | pairwise 1.0 · bands 1.0 |
+| Narrator (14 cases) | Unsupported numbers removed; faithful lines kept | accuracy 1.0 · faithful dropped 0 |
+
+Tool permissions now cover 19 unsafe calls (19/19 blocked).
+
+Known limits, stated plainly:
+- **Interview.** One labelled answer (`iv-15`) is still scored one level too high. It is kept in
+  the set rather than relabelled.
+- **Discovery.** Discovery is tuned on its own development set and has no separate holdout yet.
+- **Not built yet.** There is no saved-search API, and the profile has no rate-preference field,
+  so the proposal assistant suggests prices only from the client's budget.
+
+| API (`/api/v1`) | Purpose |
+|---|---|
+| `POST /ai/interview` | Start a practice session (`job_id` or `role` + `skills`, `focus`, `count`) |
+| `POST /ai/interview/{id}/answers`, `POST /ai/interview/{id}/finish` | Score an answer; finish and get the study plan |
+| `POST /ai/proposals` | Draft a proposal (`project_id`, `tone`, `highlights`), then approve it with `price`, `timeline_days` and consent |
+| `POST /ai/discover` | Natural-language search |
+| `POST /ai/insights` | Narrated metrics (`scope`: hiring with `organization_id`, or platform for staff) |
+| `POST /ai/ask` | Route a request to the right assistant |
+| `POST /admin/ai/triage` | Prioritise the moderation queue (staff) |
 
 See [`docs/GUIDE.md`](docs/GUIDE.md) for architecture, decisions (ADRs), the design system and the database ERD.

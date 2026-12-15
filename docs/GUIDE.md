@@ -294,7 +294,7 @@ this works with no AI key.
 **Status:** Accepted (Phase 4)
 
 **Decision:**
-- **Runner.** `app/ai/evals` runs seven suites (see the README) against the real API through ASGI.
+- **Runner.** `app/ai/evals` runs thirteen suites (seven from part 1, six from part 2; see the README) against the real API through ASGI.
   It uses throwaway accounts with one client address each.
 - **Scripted model.** A `ScriptedProvider` replays misbehaving model output: invented citations,
   fabricated skills and numbers, write-tool requests, garbage JSON and outages. This keeps the
@@ -313,6 +313,77 @@ deterministic model. Running the evals already found three real bugs:
 - an injection-pattern gap for long tool names;
 - the planner dropping the requested sources;
 - stale knowledge rows surviving a sync.
+
+### ADR 0013: One router, specialist child runs
+**Status:** Accepted (Phase 4 part 2)
+
+**Decision:**
+- **Routing.** *Ask Nuvra AI* is an `orchestrator` workflow with three nodes: `access`, `classify`
+  and `delegate`.
+  - `access` reads the caller's permissions through a tool (`get_my_access`): staff or not, and
+    which workspaces they hire in.
+  - `classify` routes by keyword rules first. A model only classifies when the rules don't match.
+    An intent the caller may not use is refused, whoever proposed it.
+  - `delegate` either starts the specialist as a **child run** (`agent_runs.parent_run_id`) or
+    returns a link to the page where the task belongs.
+- **No writes through the router.** Applying and proposing always go to their own page, so the
+  approval screen stays where the user reviews the payload.
+- **Accounting.** Child runs keep their own trace and limits. The daily run count only counts
+  top-level runs, so one request is charged once.
+
+**Why:** One box is easier for users, and a single routing step is easy to test (the intent suite
+checks forbidden routes). Keeping specialists as separate runs means their guardrails and traces
+don't change when they are reached through the router.
+
+### ADR 0014: Runs that wait for the user (`awaiting_input`)
+**Status:** Accepted (Phase 4 part 2)
+
+**Decision:**
+- **Status.** A node can finish a turn with `awaiting_input`. The run is then saved with that
+  status and no `finished_at`.
+- **Resume.** The next API call (an answer, or *finish*) resumes it from `agent_runs.state` and
+  routes from `START` by what the state holds. No checkpointer is used (ADR 0010 still holds).
+- **Step limit.** Each workflow can raise its step limit in the registry. The interview coach
+  allows 18 steps, and at most 12 answers per session.
+
+**Why:** A practice interview is a conversation, not one request. Reusing the saved state keeps one
+trace per session, and the limits keep a session from running forever.
+
+### ADR 0015: Coaching scored by a rubric, not by the model
+**Status:** Accepted (Phase 4 part 2)
+
+**Decision:**
+- **Scoring.** Interview answers are scored by deterministic rules. Each question kind has five
+  criteria worth 0–2 points each, drawn from: structure (situation, action, result), own
+  contribution, result and impact, relevance, reasoning and trade-offs, a concrete example,
+  motivation, specific detail and length. Behavioural questions stress structure and results;
+  technical ones stress reasoning. The share of points maps to *strong* (75% or more),
+  *developing* (45% or more) or *needs work*.
+- **Model notes.** A model may add coaching notes, but a note that cites a number not present in
+  the answer is dropped.
+- **Labels.** Every output carries the *simulated practice* label, and nothing predicts an outcome.
+- **Evaluation.** The interview suite measures agreement with 15 human labels (threshold 0.85,
+  currently 0.93) and checks that the same answer always gets the same score.
+
+**Why:** The blueprint asks for structured, honest feedback with no outcome guarantees. A rubric is
+explainable and reproducible; a model score is neither. One known disagreement (`iv-15`) is kept
+in the set rather than relabelled.
+
+### ADR 0016: Model output must be backed by data
+**Status:** Accepted (Phase 4 part 2)
+
+**Decision:** Two assistants accept model output only where the data supports it.
+- **Narrator.** Metrics are computed in SQL first. Every number in a narrated line must match a
+  metric value, or a number in a metric's label. Percentages must match percentage metrics. Lines
+  that fail are removed and counted. If fewer than two survive, a template is used.
+- **Discovery.** Filters come from rules over the user's text and the skills taxonomy. A filter
+  added by the model is kept only if the user's words support it. Skill matching prefers the
+  longest match, so "React Native" is not read as "React".
+- **Triage.** Triage uses no model at all. Its score is a documented weighted sum, and blocking
+  signals (payment requests, unrealistic pay) raise an item to at least *high*.
+
+**Why:** Numbers and filters are where a fluent model is most likely to be confidently wrong, and
+both are cheap to check. The narrator and discovery suites plant these errors on purpose.
 
 ---
 
@@ -754,4 +825,25 @@ erDiagram
     text content
     vector embedding "768"
     tsvector search_vector "generated, GIN" }
+```
+
+### Migration `0006_agent_delegation` (Phase 4 part 2)
+
+- **Delegation.** `agent_runs.parent_run_id` links a specialist run to the *Ask Nuvra AI* run
+  that started it. The column is indexed and deletes cascade with the parent.
+- **Statuses.** The status check constraint gains `awaiting_input`. Downgrading maps
+  `awaiting_input` back to `completed`.
+
+```mermaid
+erDiagram
+  users ||--o{ agent_runs : starts
+  agent_runs |o--o{ agent_runs : "delegates to (parent_run_id)"
+  agent_runs ||--o{ agent_steps : has
+  agent_runs ||--o{ human_approvals : asks
+
+  agent_runs { uuid id PK
+    uuid parent_run_id FK "NEW, indexed, cascade"
+    varchar workflow "+ interview_coach|proposal_assistant|job_discovery|safety_triage|analytics_narrator|orchestrator"
+    varchar status "running|awaiting_approval|awaiting_input|completed|failed|cancelled"
+    jsonb state "resumed for awaiting_input" }
 ```
