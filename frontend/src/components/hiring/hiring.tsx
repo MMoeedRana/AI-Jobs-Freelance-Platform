@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/kit";
 import { MatchDetail, MatchMeter, SkillInput } from "@/components/market/shared";
 import { canHire, NoWorkspace, useWorkspace, WorkspaceSwitcher } from "@/components/hiring/workspace-context";
+import { ShortlistPanel } from "@/components/ai/shortlist";
 import {
   employmentLabel,
   jobStatusLabel,
@@ -363,7 +364,7 @@ export function QualityPanel({ flags, saved }: { flags: QualityFlag[]; saved: bo
 
 export function HiringJob({ id, initialTab }: { id: string; initialTab?: string }) {
   const res = useApi(() => marketApi.job(id), [id]);
-  const [tab, setTab] = useState<"pipeline" | "edit">(initialTab === "edit" ? "edit" : "pipeline");
+  const [tab, setTab] = useState<"pipeline" | "assistant" | "edit">(initialTab === "edit" ? "edit" : initialTab === "assistant" ? "assistant" : "pipeline");
   if (res.error) return <ErrorState message={res.error.status === 404 ? "Job not found." : res.error.message} />;
   if (!res.data) return <ListSkeleton rows={3} />;
   const job = res.data;
@@ -383,15 +384,20 @@ export function HiringJob({ id, initialTab }: { id: string; initialTab?: string 
           <h1 className="text-display mt-2 text-[clamp(1.8rem,4vw,3rem)]">{job.title}</h1>
           <p className="mt-1 text-[13.5px] text-ink-3">{employmentLabel[job.employment_type]} · {workplaceLabel[job.workplace]}{job.location ? ` · ${job.location}` : ""}{pay ? ` · ${pay}` : ""}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Segmented label="Job view" value={tab} onChange={setTab} options={[{ value: "pipeline", label: "Pipeline" }, { value: "edit", label: "Posting" }]} />
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Segmented label="Job view" value={tab} onChange={setTab} options={[{ value: "pipeline", label: "Pipeline" }, { value: "assistant", label: "AI review" }, { value: "edit", label: "Posting" }]} />
           {job.can_manage && <JobActions job={job} onChange={(j) => res.setData(j)} />}
         </div>
       </header>
       {job.status === "pending_review" && (
         <p className="rounded-2xl bg-warning-soft px-4 py-3 text-[13.5px] text-warning">This posting is waiting for a human safety review. It isn&apos;t visible to candidates yet.</p>
       )}
-      {tab === "pipeline" ? <Pipeline job={job} /> : <JobForm job={job} onSaved={(j) => { res.setData(j); setTab("pipeline"); }} />}
+      {tab === "pipeline" && <Pipeline job={job} />}
+      {/* Kept mounted so a review survives a look at the pipeline; the pipeline refetches on return. */}
+      <div hidden={tab !== "assistant"}>
+        <ShortlistPanel job={job} />
+      </div>
+      {tab === "edit" && <JobForm job={job} onSaved={(j) => { res.setData(j); setTab("pipeline"); }} />}
     </div>
   );
 }

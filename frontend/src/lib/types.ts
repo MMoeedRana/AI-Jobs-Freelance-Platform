@@ -362,6 +362,8 @@ export interface DocumentSummary {
   counts: EntityCounts;
   created_at: string;
   processed_at: string | null;
+  /** The career assistant may search this CV (owner switched it on). */
+  assistant_enabled: boolean;
 }
 
 export interface ParsedSection {

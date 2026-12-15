@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Check,
   CircleAlert,
+  Compass,
   Download,
   Eye,
   FileImage,
@@ -30,6 +31,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Checkbox, TextField } from "@/components/ui/field";
 import { Badge, Card, Dialog, EASE, EmptyState, ErrorState, ListSkeleton, MenuItem, PageHeader, Popover, SelectField, TextArea, toast } from "@/components/ui/kit";
 import { usePoll } from "@/components/market/messages";
+import { aiApi } from "@/lib/ai";
 import { marketApi } from "@/lib/market";
 import { plural, timeAgo } from "@/lib/format";
 import { errorMessage, useApi } from "@/lib/use-api";
@@ -336,6 +338,11 @@ function DocumentRow({ doc, onChange }: { doc: DocumentSummary; onChange: () => 
                 </Badge>
               )}
               <StatusBadge status={doc.status} />
+              {doc.assistant_enabled && doc.status === "ready" && (
+                <Badge tone="dusk">
+                  <Compass className="h-3 w-3" /> Coach can search
+                </Badge>
+              )}
             </div>
             <p className="mt-1 truncate text-[12.5px] text-ink-3">
               {doc.filename} · {bytes(doc.size_bytes)}
@@ -376,6 +383,19 @@ function DocumentRow({ doc, onChange }: { doc: DocumentSummary; onChange: () => 
                   {!doc.is_primary && (
                     <MenuItem onClick={() => { close(); void act(() => marketApi.updateDocument(doc.id, { is_primary: true }), "Set as your primary CV"); }}>
                       <Star className="h-4 w-4" /> Make primary
+                    </MenuItem>
+                  )}
+                  {doc.status === "ready" && (
+                    <MenuItem
+                      onClick={() => {
+                        close();
+                        void act(
+                          () => aiApi.setAssistant(doc.id, !doc.assistant_enabled),
+                          doc.assistant_enabled ? "The career coach can no longer search this CV" : "The career coach can now search this CV",
+                        );
+                      }}
+                    >
+                      <Compass className="h-4 w-4" /> {doc.assistant_enabled ? "Turn off for the coach" : "Use with the career coach"}
                     </MenuItem>
                   )}
                   <MenuItem onClick={() => { close(); setRenaming(true); }}>

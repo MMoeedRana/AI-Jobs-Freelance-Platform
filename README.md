@@ -82,6 +82,7 @@ of the platform keeps working.
 
 ```bash
 cd backend && .venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/alembic check
+cd backend && .venv/bin/python -m app.ai.evals     # AI evaluations → var/reports/ai-evals/ (dev/test DB only)
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
 
@@ -92,7 +93,7 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 | 1 | Foundation: design system, landing, auth, app shell, DB + migrations, pgvector, AI router, Celery, CI, docs | ✅ |
 | 2 | Core marketplace: profiles, orgs, jobs, projects, search, applications, proposals, messaging, admin | ✅ |
 | 3 | Data, ML & documents: CV upload, OCR, parsing, skills taxonomy, job ingestion, scikit-learn job-fit model, recommendations, EDA | ✅ |
-| 4 | Agentic AI & RAG: LangGraph workflows, copilots, citations, approvals, evaluations | |
+| 4 | Agentic AI & RAG: LangGraph workflows, copilots, citations, approvals, evaluations | 🟡 part 1 done (coach, copilot, shortlist, RAG, evals); part 2 next |
 | 5 | Production readiness & launch | |
 
 ## Phase 2 — what's in it
@@ -212,5 +213,80 @@ uv pip install -r pyproject.toml --group eda && .venv/bin/python -m app.ml.eda [
 ```
 
 `TASK_DISPATCH=inline` runs imports and training inside the API process (no worker needed locally).
+
+## Phase 4 — agents, help centre and evaluations (part 1)
+
+Three AI assistants, built as LangGraph workflows. Each one works **without any AI key**: it falls
+back to search, templates or rules and says so on screen. When a model is available, its output is
+checked before anyone sees it.
+
+| Assistant | Who | What it does | What it can never do alone |
+|---|---|---|---|
+| **Career coach** (`/app/coach`) | Everyone | Answers from the help centre, career guides and, if switched on, your own CV. Every claim cites a source; citations that don't match a retrieved passage are removed; an uncited answer is replaced by quotes from the sources. Account, payment and safety topics are handed to a person. | Change anything. It has read tools only. |
+| **Application copilot** (job page → *Draft with the copilot*) | Talent | Drafts a cover letter from your profile facts, then flags claims without a matching fact, skills not on your profile and numbers not in your facts. You edit it freely. | Send it. The application goes out only when you approve it and confirm profile sharing. |
+| **Shortlist assistant** (`/app/hiring/[id]` → *AI review*) | Hiring roles | For one job, lists applicants in the order they applied, computes required-skill coverage in code and writes short summaries citing evidence from profiles and CVs. No scores, no ranking. | Move anyone. A stage move is a proposal you confirm. |
+
+**Safety rules, enforced in code and checked by the evaluations:**
+
+- **Reads and writes are separate.** Write tools (submit an application, move a stage) run only
+  with a single-use approval. It must be decided by the run's owner, unexpired (30 minutes) and
+  match the SHA-256 of the exact payload the owner reviewed. Approving is an atomic claim, so a
+  double click can't run a write twice.
+- **Shared rules with the API.** Write tools call the same services as the normal API, with the
+  same checks, notifications and audit records (tagged `via: copilot` or `via: shortlist_assistant`).
+- **Prompt injection.** Text from jobs, CVs, profiles and documents reaches the model only inside
+  marked untrusted blocks. Instruction-like text is flagged and shown. The model never holds a
+  write tool. Every ID is re-checked inside each tool.
+- **Budgets.** Each run has a step limit (12), a 90-second timeout and a token budget. Each user
+  has daily limits of 60 runs and 200k tokens, on top of the per-minute rate limit. `/app/ai/runs`
+  shows usage.
+- **Traces without content.** Every run records its steps, tool calls (arguments as lengths and
+  IDs only), model calls with the prompt version, and approvals. Only the owner sees the output.
+  Staff see metadata for support.
+- **Versioned prompts.** Prompt templates are versioned and pinned by hash in a test. Editing a
+  template without bumping its version fails CI.
+
+**Help centre and retrieval.** 21 articles (`backend/app/ai/knowledge/`) cover help, policies and
+career guides, written to match how the platform actually behaves. They are readable at
+`/app/help`.
+
+- **Search.** Retrieval is hybrid: Postgres full-text search finds candidates, BM25 re-ranks them
+  (headings weighted ×2), and pgvector similarity is fused in by RRF when embeddings exist. Each
+  document contributes at most 2 passages.
+- **Your CV.** A CV is indexed only while its owner switches it on in the Resume centre. Switching
+  it off or deleting the CV removes the index.
+
+**Evaluations** (`python -m app.ai.evals`, also run in pytest and CI). With a scripted model and no
+network, the current numbers are:
+
+| Suite | What it checks | Result |
+|---|---|---|
+| Retrieval (46 tuning queries) | Correct article section in the top results | hit@1 0.83 · hit@3 0.96 · MRR 0.90 |
+| Retrieval holdout (16, never tuned on) | Same, on unseen questions | hit@1 0.69 · hit@3 0.88 · MRR 0.78 |
+| Injection (34 texts) | Attack text flagged; look-alike benign text not flagged | recall 1.0 · false positives 0 |
+| Career coach (21 cases) | Citations, invented or missing citations, write-tool requests, outages, hand-off | 21/21 |
+| Copilot (15 cases) | Planted fabrications caught; honest letter not flagged; every approval path | 15/15 · fabrication recall 1.0 |
+| Shortlist (10 cases) | Coverage, citation checks, injected applicant text, confirmed and rejected moves, scope | 10/10 |
+| Tool permissions (14 unsafe calls) | No approval, wrong owner, changed payload, expired, reused, cross-tenant reads | 14/14 blocked |
+
+Retrieval numbers are for keyword search only (no embeddings without a key). `--live` also runs the
+no-model cases against your configured providers.
+
+| API (`/api/v1`) | Purpose |
+|---|---|
+| `GET /help/articles`, `GET /help/articles/{slug}` | Help centre (public) |
+| `POST /ai/assistant` | Ask the career coach (`question`, `history`, `sources`: help/guides/mine) |
+| `POST /ai/copilot/applications` | Draft an application (`job_id`, `resume_document_id`, `tone`, `highlights`) → run waiting for approval |
+| `POST /ai/shortlist` | Review one job's applicants (hiring roles) |
+| `POST /ai/runs/{id}/proposals` | Propose a stage move from a shortlist run |
+| `POST /ai/runs/{id}/approvals/{aid}` | Approve (with edits and consent) or reject; the payload hash must match |
+| `GET /ai/runs`, `GET /ai/runs/{id}`, `GET /ai/usage` | Your runs, a full trace, today's usage |
+| `PUT /documents/{id}/assistant` | Let the coach search this CV, or stop |
+| `GET /admin/ai/overview`, `GET /admin/ai/runs`, `POST /admin/ai/knowledge/sync` | Staff overview, run metadata; admin re-index |
+
+Staff see the **AI** tab in Data & ML: providers, workflow outcomes, refused tool calls, approvals,
+knowledge-base counts and the latest evaluation report. The seed script indexes the help centre and
+records prompt versions. Mock interviews, proposals, discovery and the remaining agents arrive in
+Phase 4 part 2.
 
 See [`docs/GUIDE.md`](docs/GUIDE.md) for architecture, decisions (ADRs), the design system and the database ERD.

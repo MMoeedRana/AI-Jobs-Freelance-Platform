@@ -12,6 +12,7 @@ import {
   MapPin,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Wallet,
   X,
 } from "lucide-react";
@@ -52,6 +53,7 @@ import {
 import { marketApi } from "@/lib/market";
 import { ResumePicker, useReadyResumes } from "@/components/market/resume";
 import { ExternalResults, FitPanel, RecommendedRail } from "@/components/market/discover";
+import { CopilotDialog } from "@/components/ai/copilot";
 import type { EmploymentType, Job, Seniority, Workplace } from "@/lib/types";
 import { errorMessage, useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
@@ -423,6 +425,7 @@ export function JobDetail({ id }: { id: string }) {
   const user = useUser();
   const res = useApi(() => marketApi.job(id), [id]);
   const [applyOpen, setApplyOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
 
   if (res.error) return <ErrorState message={res.error.status === 404 ? "This job isn't available any more." : res.error.message} onRetry={() => void res.reload()} />;
   if (!res.data) return <ListSkeleton rows={3} />;
@@ -530,6 +533,9 @@ export function JobDetail({ id }: { id: string }) {
                   <Button variant="ember" size="lg" className="w-full" onClick={() => setApplyOpen(true)} iconRight={<ArrowUpRight className="h-4 w-4" />}>
                     Apply now
                   </Button>
+                  <Button variant="secondary" className="w-full" onClick={() => setCopilotOpen(true)} icon={<Sparkles className="h-4 w-4" />}>
+                    Draft with the copilot
+                  </Button>
                   <div className="flex items-center gap-2">
                     <SaveButton job={job} />
                     <span className="text-[13px] text-ink-3">{job.saved ? "Saved to your list" : "Save for later"}</span>
@@ -559,6 +565,7 @@ export function JobDetail({ id }: { id: string }) {
         </div>
       </div>
       <ApplyDialog job={job} open={applyOpen} onClose={() => setApplyOpen(false)} onApplied={() => void res.reload()} />
+      {isTalent && job.status === "published" && <CopilotDialog job={job} open={copilotOpen} onClose={() => setCopilotOpen(false)} onApplied={() => void res.reload()} />}
     </div>
   );
 }

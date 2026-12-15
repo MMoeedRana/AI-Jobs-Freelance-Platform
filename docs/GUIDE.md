@@ -21,6 +21,9 @@ flowchart LR
   A --> R[(Redis)]
   A --> M[Model router]
   M --> G[Gemini] & O[OpenAI] & C[Claude]
+  A --> L[LangGraph workflows<br/>read tools · approved writes]
+  L --> M
+  L --> P
   Q[Celery worker] --> R
   Q --> P
   Q --> M
@@ -220,6 +223,96 @@ observable. Scraping pages whose terms forbid it is out of scope.
 integrated, with honest labelling of synthetic data. Gradient boosting scored slightly higher
 (0.906 vs 0.901 ROC-AUC). It is shown next to logistic regression, but logistic regression
 serves because its explanations are exact.
+
+### ADR 0010: Agent runtime — LangGraph graphs, application-owned state, single-use approvals
+**Status:** Accepted (Phase 4)
+
+**Decision:**
+- **Graphs.** Each workflow is a LangGraph `StateGraph` with a typed Pydantic state:
+  `career_assistant`, `application_copilot` and `shortlist_assistant` (`app/ai/agents/`). Every
+  node runs through `Runtime.step()`, which enforces the step limit and deadline, writes an
+  `agent_steps` row with a small non-sensitive summary, and commits.
+- **No LangGraph checkpointer.** The run's state is stored in `agent_runs.state` (JSONB, managed
+  by Alembic). After a decision, the graph re-enters at `execute` from that state.
+- **Tools.** Tools are registered with a kind (`read` or `write`), a Pydantic input model, a
+  timeout and a logging function that keeps lengths and IDs, never text. `call_tool` runs these
+  checks in order:
+  1. the step's allowlist;
+  2. argument validation;
+  3. for write tools, the approval check;
+  4. the tool itself.
+
+  Each outcome is logged as `ok`, `denied`, `invalid`, `error` or `timeout`. Tools re-check
+  ownership and membership themselves. Write tools call `app/services/applications.py`, which the
+  HTTP API also uses.
+- **Approvals.** A `human_approvals` row holds the exact payload and its SHA-256. Approving is an
+  atomic `UPDATE … WHERE status='pending' AND expires_at > now()`, so a write can't run twice.
+  The write tool then requires all of these:
+  - status `approved`;
+  - the same run and action;
+  - decided by the run's owner;
+  - not expired;
+  - a matching hash.
+
+  The approval ends as `executed` or `failed`; otherwise it is `rejected` or `expired`. Edits made
+  at approval time change the payload, and the hash is recomputed on the server.
+- **Models.** Models only produce structured output (Pydantic schemas). They never hold tools.
+  Untrusted text is wrapped in `<untrusted_data>` blocks, and injection-like text is flagged.
+  When every provider fails, `Runtime.llm` returns `None` and the node uses its fallback
+  (extractive answer, template letter, rule summary).
+- **Budgets.** Each run has a step limit, a timeout and a token budget. Each user has daily run
+  and token budgets, checked before a run is created.
+
+**Why:** A checkpointer would add tables outside Alembic and a second persistence path.
+Application-owned state keeps one schema history, works with asyncpg, and makes each approval an
+auditable row that can be tested.
+
+### ADR 0011: Retrieval — Postgres full-text + BM25, optional vectors, scope enforced in SQL
+**Status:** Accepted (Phase 4)
+
+**Decision:**
+- **Sources.** Help, policy and career articles are Markdown files in the repository. They are
+  synced idempotently by checksum into `knowledge_documents` and `knowledge_chunks`. Retired
+  articles and old rows without a slug are removed.
+- **Chunks.** Chunks follow section headings (at most 900 characters, 150 of overlap). Each one
+  has a generated `tsvector` (section weight A, body weight B) with a GIN index.
+- **Search.**
+  - Postgres returns up to 60 candidates by full-text search.
+  - Python re-ranks them with BM25. Term and document frequencies are read from the stored
+    vectors, and headings get a 2× boost.
+  - When embeddings exist, a pgvector cosine search is fused in by RRF (k=60).
+  - Each document contributes at most 2 passages, and passages with injection signals rank lower.
+- **Scope.** Scope is a SQL condition: platform documents (no owner, no org), or the caller's own
+  CV, and only if the caller asked for it. A CV is indexed only while its owner keeps it switched
+  on.
+
+**Why:** Tuning on 46 labelled queries raised hit@1 from 0.70 (`ts_rank_cd` alone) to 0.83. A
+16-query holdout that was never used for tuning gives 0.69, which is the honest figure. All of
+this works with no AI key.
+
+### ADR 0012: Evaluations — scripted adversarial model, thresholds in CI
+**Status:** Accepted (Phase 4)
+
+**Decision:**
+- **Runner.** `app/ai/evals` runs seven suites (see the README) against the real API through ASGI.
+  It uses throwaway accounts with one client address each.
+- **Scripted model.** A `ScriptedProvider` replays misbehaving model output: invented citations,
+  fabricated skills and numbers, write-tool requests, garbage JSON and outages. This keeps the
+  guardrails tested without keys or network access.
+- **Invariants.** Every agent case also checks that no write tool succeeded without an executed
+  approval, and that answers cite only retrieved passages.
+- **Thresholds.** Each suite has thresholds. The scripted suites run in pytest, and CI runs the
+  full report and uploads it as an artifact.
+- **Report.** The latest report (`var/reports/ai-evals/latest.json`) appears in the admin AI tab.
+- **Live mode.** `--live` re-runs the no-model cases on real providers and checks only the
+  provider-independent expectations.
+
+**Why:** The exit gate for Phase 4 needs multi-step workflows to pass evaluation, every write to be
+permission-checked and confirmed, and graceful failure. These checks are repeatable only with a
+deterministic model. Running the evals already found three real bugs:
+- an injection-pattern gap for long tool names;
+- the planner dropping the requested sources;
+- stale knowledge rows surviving a sync.
 
 ---
 
@@ -580,4 +673,85 @@ erDiagram
     varchar model_version
     int rank
     bool is_fallback }
+```
+
+### Migration `0005_agents` (Phase 4)
+
+Also in this migration:
+- `knowledge_documents` gained `slug`, `summary`, `source_document_id` (unique, cascades with
+  the CV), `chunk_count`, `embedded_count` and `embedding_model`.
+- `knowledge_chunks` gained the generated `search_vector` (GIN).
+- `llm_calls` gained `run_id`, `prompt_key` and `prompt_version`.
+
+```mermaid
+erDiagram
+  users ||--o{ agent_runs : starts
+  agent_runs ||--o{ agent_steps : has
+  agent_runs ||--o{ tool_call_logs : calls
+  agent_runs ||--o{ human_approvals : asks
+  agent_runs |o--o{ llm_calls : uses
+  documents |o--o| knowledge_documents : "opted-in CV"
+  knowledge_documents ||--o{ knowledge_chunks : split
+
+  agent_runs { uuid id PK
+    varchar workflow
+    uuid user_id FK
+    uuid organization_id FK
+    varchar subject_type
+    uuid subject_id
+    varchar status "running|awaiting_approval|completed|failed|cancelled"
+    varchar mode "llm|fallback|mixed"
+    jsonb input "small, non-sensitive"
+    jsonb state "graph state, owner-only"
+    jsonb output
+    varchar error_code
+    int steps_used
+    int llm_calls
+    int input_tokens
+    int output_tokens
+    jsonb prompts "key@version"
+    int duration_ms }
+  agent_steps { uuid id PK
+    uuid run_id FK
+    int seq "UK with run_id"
+    varchar node
+    varchar status
+    int duration_ms
+    jsonb summary "counts and decisions only" }
+  tool_call_logs { uuid id PK
+    uuid run_id FK
+    int step_seq
+    varchar tool
+    varchar kind "read|write"
+    varchar status "ok|denied|invalid|error|timeout"
+    jsonb args "lengths and IDs"
+    jsonb result
+    int duration_ms }
+  human_approvals { uuid id PK
+    uuid run_id FK
+    varchar action
+    jsonb payload
+    varchar payload_sha256
+    varchar status "pending|approved|rejected|expired|executed|failed"
+    uuid requested_by_id FK
+    uuid decided_by_id FK
+    timestamptz expires_at
+    jsonb result }
+  prompt_versions { uuid id PK
+    varchar key "UK with version"
+    int version
+    varchar sha256 UK
+    text template }
+  knowledge_documents { uuid id PK
+    varchar slug UK
+    varchar source_type "help|policy|career_guide|resume"
+    uuid owner_user_id FK
+    uuid source_document_id FK
+    int chunk_count
+    int embedded_count }
+  knowledge_chunks { uuid id PK
+    uuid document_id FK
+    text content
+    vector embedding "768"
+    tsvector search_vector "generated, GIN" }
 ```

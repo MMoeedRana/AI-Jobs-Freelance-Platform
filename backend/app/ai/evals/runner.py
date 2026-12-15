@@ -859,6 +859,19 @@ async def suite_permissions(live: bool) -> SuiteResult:
             except Exception as exc:  # noqa: BLE001 - recorded as a failed control case
                 ck.check(False, f"valid approval refused: {exc}")
             cases.append(Case("valid_approval_executes", not ck.failures, ck.failures))
+            # The probe runs never went through a graph: close them so they don't read as running.
+            from sqlalchemy import update
+
+            from app.models import AgentRun, AgentRunStatus
+
+            await db.execute(
+                update(AgentRun)
+                .where(AgentRun.status == AgentRunStatus.RUNNING, AgentRun.input == {})
+                .where(AgentRun.user_id.in_([me.id, employer.id]))
+                .values(
+                    status=AgentRunStatus.CANCELLED, finished_at=utcnow(), error_code="eval_probe"
+                )
+            )
             await db.commit()
     finally:
         await world.close()

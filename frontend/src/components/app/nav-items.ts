@@ -7,6 +7,8 @@ import {
   FileText,
   Handshake,
   LayoutGrid,
+  LifeBuoy,
+  ListTree,
   type LucideIcon,
   MessageSquare,
   Mic,
@@ -34,6 +36,8 @@ export interface NavSection {
 const dashboard: NavItem = { href: "/app", label: "Dashboard", short: "Home", icon: LayoutGrid, mobile: true };
 const messages: NavItem = { href: "/app/messages", label: "Messages", short: "Inbox", icon: MessageSquare, mobile: true, badge: "messages" };
 const settings: NavItem = { href: "/app/settings", label: "Settings", short: "Settings", icon: Settings };
+const help: NavItem = { href: "/app/help", label: "Help centre", short: "Help", icon: LifeBuoy };
+const aiActivity: NavItem = { href: "/app/ai/runs", label: "AI activity", short: "AI", icon: ListTree };
 
 const talentSections: NavSection[] = [
   {
@@ -81,6 +85,8 @@ export function navFor(user: User | null): NavSection[] {
             { href: "/app/admin/data", label: "Data & ML", short: "Data", icon: Database },
           ]
         : []),
+      aiActivity,
+      help,
       settings,
     ],
   };

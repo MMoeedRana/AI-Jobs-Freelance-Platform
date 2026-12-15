@@ -8,6 +8,7 @@ import { BarList, CalibrationChart, Columns, CurveChart, DivergingBars } from "@
 import { usePoll } from "@/components/market/messages";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/field";
+import { AIAdmin } from "@/components/ai/admin-ai";
 import { Badge, Card, DemoBadge, Dialog, EASE, EmptyState, ErrorState, ListSkeleton, PageHeader, Segmented, StatTile, TextArea, toast } from "@/components/ui/kit";
 import { useUser } from "@/lib/auth-context";
 import { dataAdminApi } from "@/lib/discovery";
@@ -22,7 +23,7 @@ const sourceLabel: Record<IngestionSource["status"], string> = { approved: "Appr
 const runTone: Record<IngestionRun["status"], Tone> = { queued: "neutral", running: "dusk", succeeded: "success", partial: "warning", failed: "danger", skipped: "neutral" };
 const modelTone: Record<ModelVersion["status"], Tone> = { training: "dusk", candidate: "neutral", active: "success", retired: "neutral", failed: "danger" };
 
-type Tab = "sources" | "runs" | "models" | "insights";
+type Tab = "sources" | "runs" | "models" | "insights" | "ai";
 
 function useStaff() {
   const user = useUser();
@@ -53,12 +54,14 @@ export function DataAdmin() {
           { value: "runs", label: "Import runs" },
           { value: "models", label: "Models" },
           { value: "insights", label: "Insights" },
+          { value: "ai", label: "AI" },
         ]}
       />
       {tab === "sources" && <Sources admin={admin} />}
       {tab === "runs" && <Runs />}
       {tab === "models" && <Models admin={admin} />}
       {tab === "insights" && <InsightsView />}
+      {tab === "ai" && <AIAdmin admin={admin} />}
     </div>
   );
 }
